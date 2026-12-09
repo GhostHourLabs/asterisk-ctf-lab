@@ -1,0 +1,22 @@
+# Secrets / local config (never commit)
+.env
+ctfd/.env
+*.env
+!*.env.example
+
+# Per-cohort generated flags and student credentials
+challenges.*.yaml
+target-flags.*.env
+credentials*.csv
+roster.csv
+
+# VM images and runtime state (lab.sh / common/lib.sh)
+images/
+run/
+*.qcow2
+*-seed.iso
+
+# Python
+__pycache__/
+*.pyc
+.venv/
