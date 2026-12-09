@@ -411,9 +411,17 @@ write_files:
       #        dtls-keyexport.sh serve <listen-port>      # DTLS server leg
       #        dtls-keyexport.sh connect <host> <port>    # DTLS client leg
       set -euo pipefail
-      CERT=/opt/ctf/mitm/mitm.pem
-      [ -f "$CERT" ] || openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
-        -keyout "$CERT" -out "$CERT" -days 3650 -nodes -subj "/CN=ctf-mitm" >/dev/null 2>&1
+      # /opt/ctf/mitm is root-owned, so the unprivileged student can't write the
+      # cert there (silently empty fingerprint). Default to a writable path.
+      CERT="${MITM_CERT:-$HOME/.ctf-mitm.pem}"
+      # NB: openssl 3.0 truncates the file when -keyout and -out name the SAME
+      # path (you get only the key, no CERTIFICATE -> every later x509/s_server
+      # call fails). Write key and cert separately, then concatenate.
+      if [ ! -f "$CERT" ]; then
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+          -keyout "$CERT.key" -out "$CERT.crt" -days 3650 -nodes -subj "/CN=ctf-mitm" >/dev/null 2>&1
+        cat "$CERT.key" "$CERT.crt" > "$CERT"; rm -f "$CERT.key" "$CERT.crt"
+      fi
       case "${1:?serve|connect|fingerprint}" in
         fingerprint)
           openssl x509 -in "$CERT" -noout -fingerprint -sha256 | sed 's/.*=//' ;;
