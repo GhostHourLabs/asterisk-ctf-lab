@@ -110,29 +110,38 @@ write_files:
       OUTD="${2:-./srtp-out}"; mkdir -p "$OUTD"
 
       echo "== a=crypto SDES key material in signaling =="
-      KEYS=$(tshark -r "$PCAP" -Y sdp -T fields -e sdp.sdp_attr 2>/dev/null \
-             | tr ';' '\n' | grep -i 'crypto' || true)
-      echo "${KEYS:-"(none found — media may be DTLS-SRTP, not SDES)"}"
-      # SDES line looks like:  a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:<base64>
-      B64=$(printf '%s\n' "$KEYS" | grep -oE 'inline:[A-Za-z0-9+/=]+' | head -n1 | cut -d: -f2 || true)
+      tshark -r "$PCAP" -Y 'sip && sdp' -V 2>/dev/null \
+        | grep -iE 'a=crypto|inline:' | sed 's/^ *//' | sort -u \
+        || echo "(none found — media may be DTLS-SRTP, not SDES)"
+      # The flag media is sent by the SDP *answerer* (the PBX): it encrypts with
+      # the key it announced in its 200 OK, and streams from its own IP. Pull
+      # both from the 200-OK-with-SDP so we decrypt the right direction.
+      B64=$(tshark -r "$PCAP" -Y 'sip.Status-Code==200 && sdp' -V 2>/dev/null \
+            | grep -oE 'inline:[A-Za-z0-9+/=]+' | head -n1 | cut -d: -f2 || true)
+      SRCIP=$(tshark -r "$PCAP" -Y 'sip.Status-Code==200 && sdp' -T fields -e ip.src 2>/dev/null \
+              | awk 'NF{print;exit}')
       if [ -z "$B64" ]; then
-        echo "No inline SDES key recovered; stopping."; exit 1
+        echo "No inline SDES key in a 200 OK answer; media may be DTLS-SRTP."
+        echo "Use the MITM path for stage 5b: /opt/ctf/mitm/run-mitm.sh"
+        exit 1
       fi
-      echo "recovered inline key (base64): $B64"
+      echo "recovered inline SDES key (base64): $B64  (media src: ${SRCIP:-unknown})"
 
       echo; echo "== decrypting SRTP with srtp-decrypt =="
-      # srtp-decrypt (gteissier) consumes a text hexdump of the SRTP packets.
-      tshark -r "$PCAP" -Y "rtp or srtp" -T fields -e frame.time_epoch -e data 2>/dev/null \
-        > "$OUTD/srtp.hex" || true
-      if command -v srtp-decrypt >/dev/null 2>&1; then
-        srtp-decrypt -k "$B64" < "$OUTD/srtp.hex" > "$OUTD/decrypted.txt" 2>"$OUTD/decrypt.log" || \
-          { echo "srtp-decrypt failed; see $OUTD/decrypt.log"; exit 1; }
-        text2pcap -t "%s." -u 10000,10000 "$OUTD/decrypted.txt" "$OUTD/decrypted.pcap"
-        echo "cleartext RTP -> $OUTD/decrypted.pcap"
-        echo "Now extract audio:  /opt/ctf/extract-media.sh $OUTD/decrypted.pcap $OUTD"
-      else
-        echo "srtp-decrypt not installed; run /opt/ctf/install-extra.sh"
+      if ! command -v srtp-decrypt >/dev/null 2>&1; then
+        echo "srtp-decrypt not installed; run /opt/ctf/install-extra.sh"; exit 1
       fi
+      # srtp-decrypt (gteissier) reads a *pcap* via libpcap (NOT a hex dump) and
+      # emits a text2pcap-style hexdump. Isolate the answerer's one SRTP stream
+      # so a single key decrypts cleanly, then rebuild cleartext RTP.
+      FILTER="rtp"; [ -n "$SRCIP" ] && FILTER="rtp && ip.src==$SRCIP"
+      tshark -r "$PCAP" -Y "$FILTER" -w "$OUTD/srtp-stream.pcap" 2>/dev/null
+      srtp-decrypt -k "$B64" < "$OUTD/srtp-stream.pcap" > "$OUTD/decrypted.txt" 2>"$OUTD/decrypt.log" || \
+        { echo "srtp-decrypt failed; see $OUTD/decrypt.log"; exit 1; }
+      # srtp-decrypt timestamps are MM:SS.usec, not epoch seconds.
+      text2pcap -t "%M:%S." -u 10000,10000 "$OUTD/decrypted.txt" "$OUTD/decrypted.pcap" 2>/dev/null
+      echo "cleartext RTP -> $OUTD/decrypted.pcap"
+      echo "Now extract audio:  /opt/ctf/extract-media.sh $OUTD/decrypted.pcap $OUTD"
 
   # ----- offline media extraction (same logic as the dumper) ------------
   - path: /opt/ctf/extract-media.sh
@@ -142,13 +151,19 @@ write_files:
       set -euo pipefail
       PCAP="${1:?usage: extract-media.sh <file.pcap> [outdir]}"
       OUTD="${2:-./media-out}"; mkdir -p "$OUTD"
-      tshark -r "$PCAP" -q -z rtp,streams 2>/dev/null || true
-      mapfile -t SSRCS < <(tshark -r "$PCAP" -Y rtp -T fields -e rtp.ssrc 2>/dev/null | sort -u | grep .)
+      # rtp.heuristic_rtp lets tshark recognise RTP on UDP flows that have no SDP
+      # context in the pcap -- e.g. the cleartext RTP that text2pcap rebuilds
+      # from srtp-decrypt output onto udp/10000.
+      HEU=(-o rtp.heuristic_rtp:TRUE)
+      # hex -> bytes without xxd (not installed on the attacker image)
+      unhex() { tr -d '\n:' | python3 -c 'import sys,binascii; d=sys.stdin.read().strip(); sys.stdout.buffer.write(binascii.unhexlify(d) if d else b"")'; }
+      tshark -r "$PCAP" "${HEU[@]}" -q -z rtp,streams 2>/dev/null || true
+      mapfile -t SSRCS < <(tshark -r "$PCAP" "${HEU[@]}" -Y rtp -T fields -e rtp.ssrc 2>/dev/null | sort -u | grep .)
       i=0
       for s in "${SSRCS[@]}"; do
         raw="$OUTD/stream-$i.raw"
-        tshark -r "$PCAP" -Y "rtp.ssrc==$s" -T fields -e rtp.payload 2>/dev/null \
-          | tr -d '\n:' | xxd -r -p > "$raw" || true
+        tshark -r "$PCAP" "${HEU[@]}" -Y "rtp.ssrc==$s" -T fields -e rtp.payload 2>/dev/null \
+          | unhex > "$raw" || true
         [ -s "$raw" ] && sox -t ul -r 8000 -c 1 "$raw" "$OUTD/stream-$i.wav" 2>/dev/null \
           && echo "  -> $OUTD/stream-$i.wav (assumed PCMU/8k)"
         i=$((i+1))
@@ -295,15 +310,20 @@ write_files:
           -o "rtp.heuristic_rtp:TRUE" -O srtp,rtp 2>/dev/null | head -n 80 || true
         echo "[dtls] export decrypted RTP payloads -> $OUTD/decrypted.raw"
         tshark -r "$PCAP" -o "tls.keylog_file:$KEYLOG" -Y rtp \
-          -T fields -e rtp.payload 2>/dev/null | tr -d '\n:' | xxd -r -p > "$OUTD/decrypted.raw" || true
+          -T fields -e rtp.payload 2>/dev/null \
+          | tr -d '\n:' \
+          | python3 -c 'import sys,binascii; d=sys.stdin.read().strip(); sys.stdout.buffer.write(binascii.unhexlify(d) if d else b"")' \
+          > "$OUTD/decrypted.raw" || true
         [ -s "$OUTD/decrypted.raw" ] && sox -t ul -r 8000 -c 1 "$OUTD/decrypted.raw" "$OUTD/stream.wav" 2>/dev/null \
           && echo "[dtls] -> $OUTD/stream.wav (assumed PCMU/8k)"
       elif [ -n "$SKEY" ]; then
         echo "[dtls] decrypting with exported SRTP key via srtp-decrypt"
-        tshark -r "$PCAP" -Y "rtp or srtp" -T fields -e frame.time_epoch -e data 2>/dev/null > "$OUTD/srtp.hex" || true
+        # srtp-decrypt reads a pcap via libpcap (NOT a hex dump); feed it the
+        # SRTP media pcap directly. Its output timestamps are MM:SS.usec.
         command -v srtp-decrypt >/dev/null 2>&1 || { echo "run install-extra.sh first"; exit 1; }
-        srtp-decrypt -k "$SKEY" < "$OUTD/srtp.hex" > "$OUTD/decrypted.txt" 2>"$OUTD/decrypt.log" \
-          && text2pcap -t "%s." -u 10000,10000 "$OUTD/decrypted.txt" "$OUTD/decrypted.pcap" \
+        tshark -r "$PCAP" -Y "rtp" -w "$OUTD/srtp-stream.pcap" 2>/dev/null || true
+        srtp-decrypt -k "$SKEY" < "$OUTD/srtp-stream.pcap" > "$OUTD/decrypted.txt" 2>"$OUTD/decrypt.log" \
+          && text2pcap -t "%M:%S." -u 10000,10000 "$OUTD/decrypted.txt" "$OUTD/decrypted.pcap" 2>/dev/null \
           && echo "[dtls] cleartext RTP -> $OUTD/decrypted.pcap (run extract-media.sh on it)"
       else
         echo "need --keylog FILE or --srtp-key B64"; exit 1

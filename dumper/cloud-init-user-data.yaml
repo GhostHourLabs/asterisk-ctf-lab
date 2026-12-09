@@ -50,8 +50,11 @@ write_files:
       mkdir -p "$OUT"
       echo "[capture] iface=$IFACE out=$OUT (rotate ${SIZE_MB}MB, keep $KEEP)"
       # -p no promisc-forcing off; we WANT promiscuous to sniff the hub.
+      # -G must be > 0 for the %Y%m%d-%H%M%S strftime in the name to expand;
+      # with -G 0 tcpdump keeps the % literally (lab-%Y...-%S.pcap). We rotate
+      # hourly by time and also at SIZE_MB, keeping the last KEEP files.
       exec tcpdump -i "$IFACE" -s 0 -U \
-        -w "$OUT/lab-%Y%m%d-%H%M%S.pcap" -G 0 -C "$SIZE_MB" -W "$KEEP" \
+        -w "$OUT/lab-%Y%m%d-%H%M%S.pcap" -G 3600 -C "$SIZE_MB" -W "$KEEP" \
         -Z root \
         'udp or tcp port 5038 or tcp port 8088 or tcp port 8089'
       # ^ UDP covers SIP(5060) + RTP/SRTP(high ports); 5038=AMI, 8088/8089=ARI/HTTP.
@@ -90,15 +93,20 @@ write_files:
       PCAP="${1:?usage: extract-media.sh <file.pcap> [outdir]}"
       OUTD="${2:-./media-out}"; mkdir -p "$OUTD"
       echo "[extract] RTP streams in $PCAP:"
-      tshark -r "$PCAP" -q -z rtp,streams 2>/dev/null || true
+      # rtp.heuristic_rtp lets tshark recognise RTP on UDP flows with no SDP in
+      # the pcap (e.g. the cleartext RTP text2pcap rebuilds from srtp-decrypt).
+      HEU=(-o rtp.heuristic_rtp:TRUE)
+      # hex -> bytes without xxd (not installed on the base image)
+      unhex() { tr -d '\n:' | python3 -c 'import sys,binascii; d=sys.stdin.read().strip(); sys.stdout.buffer.write(binascii.unhexlify(d) if d else b"")'; }
+      tshark -r "$PCAP" "${HEU[@]}" -q -z rtp,streams 2>/dev/null || true
       # Dump each SSRC's payload as raw, then let sox interpret common codecs.
       # Assumes PCMU (g711u) / PCMA (g711a); adjust -t for other codecs.
-      mapfile -t SSRCS < <(tshark -r "$PCAP" -Y rtp -T fields -e rtp.ssrc 2>/dev/null | sort -u | grep .)
+      mapfile -t SSRCS < <(tshark -r "$PCAP" "${HEU[@]}" -Y rtp -T fields -e rtp.ssrc 2>/dev/null | sort -u | grep .)
       i=0
       for s in "${SSRCS[@]}"; do
         raw="$OUTD/stream-$i.raw"
-        tshark -r "$PCAP" -Y "rtp.ssrc==$s" -T fields -e rtp.payload 2>/dev/null \
-          | tr -d '\n' | tr -d ':' | xxd -r -p > "$raw" || true
+        tshark -r "$PCAP" "${HEU[@]}" -Y "rtp.ssrc==$s" -T fields -e rtp.payload 2>/dev/null \
+          | unhex > "$raw" || true
         if [ -s "$raw" ]; then
           sox -t ul -r 8000 -c 1 "$raw" "$OUTD/stream-$i.wav" 2>/dev/null \
             && echo "  -> $OUTD/stream-$i.wav (assumed PCMU/8k)" \
@@ -134,13 +142,29 @@ write_files:
   - path: /etc/ctf-baresip/config
     permissions: '0644'
     content: |
-      # Headless baresip: null audio, SRTP + DTLS-SRTP modules loaded.
+      # Headless baresip for the CTF victim auto-caller (runs on the dumper).
+      # Debian installs modules under module_path; without it baresip looks in
+      # "." and srtp/dtls_srtp fail to load (calls get no media). account.so and
+      # menu.so are REQUIRED: without them the accounts never register and the
+      # /dial command does not exist. g711.so gives the PCMU/PCMA codec the
+      # dialplan answers with -- with no codec module the call 488s.
+      module_path		/usr/lib/baresip/modules
+      module_app		account.so
+      module_app		menu.so
       module			srtp.so
       module			dtls_srtp.so
+      module			g711.so
+      module			g722.so
+      # Headless audio, no sound card. ausine only runs at 48kHz/2ch, so pin the
+      # source there and let baresip resample/downmix to the 8k/1ch codec. The
+      # aufile player writes the received (decrypted) audio to a WAV. Either way
+      # the SRTP media flows over the hub for students to capture.
+      module			ausine.so
       module			aufile.so
-      audio_player		null,
-      audio_source		null,
-      audio_alert		null,
+      ausrc_srate		48000
+      ausrc_channels		2
+      audio_source		ausine,440
+      audio_player		aufile,/tmp/baresip-rx.wav
       sip_listen		0.0.0.0:5062
       rtp_ports		16000-16100
   - path: /opt/ctf/victim-call.sh
@@ -154,15 +178,27 @@ write_files:
       CONF_DIR="${BARESIP_CONF:-/etc/ctf-baresip}"
       WHICH="${1:-both}"
       CALL_SECS=25   # 700/701 play the flag twice then the dialplan hangs up
-      dial() {
-        echo "[victim-call] dialing $1@10.13.37.10"
-        baresip -f "$CONF_DIR" -e "/dial $1@10.13.37.10" >/tmp/victim-$1.log 2>&1 &
+      # Both accounts share the same domain, so baresip's /dial would always pick
+      # the FIRST registered account regardless of extension -- dialing 701 (a
+      # DTLS extension) from the SDES account 120 lands in the wrong context and
+      # gets 404. Give each call a one-account config dir so the right identity
+      # (and its mediaenc) is used.
+      SDES_AOR="$(grep -E '<sip:120@' "$CONF_DIR/accounts" | head -1)"
+      DTLS_AOR="$(grep -E '<sip:121@' "$CONF_DIR/accounts" | head -1)"
+      dial() {  # dial <ext> <account-aor-line>
+        local ext="$1" aor="$2" td
+        td="$(mktemp -d)"
+        cp "$CONF_DIR/config" "$td/config"
+        printf '%s\n' "$aor" > "$td/accounts"
+        echo "[victim-call] dialing $ext@10.13.37.10 as ${aor%%;*}"
+        baresip -f "$td" -e "/dial $ext@10.13.37.10" >/tmp/victim-$ext.log 2>&1 &
         local p=$!; sleep "$CALL_SECS"; kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true
+        rm -rf "$td"
       }
       case "$WHICH" in
-        sdes) dial 700 ;;
-        dtls) dial 701 ;;
-        both) dial 700; sleep 3; dial 701 ;;
+        sdes) dial 700 "$SDES_AOR" ;;
+        dtls) dial 701 "$DTLS_AOR" ;;
+        both) dial 700 "$SDES_AOR"; sleep 3; dial 701 "$DTLS_AOR" ;;
         *) echo "usage: $0 [sdes|dtls|both]" >&2; exit 1 ;;
       esac
       echo "[victim-call] done"

@@ -1,11 +1,25 @@
 # baresip "config" for the headless CTF victim auto-caller.
-# Null audio: no sound card needed. The FLAG audio travels Asterisk -> baresip
-# (over SRTP), which is what students capture and decrypt.
+# The FLAG audio travels Asterisk -> baresip (over SRTP/DTLS-SRTP), which is
+# what students capture and decrypt.
+#
+# module_path is required or baresip looks in "." and srtp/dtls_srtp fail to
+# load. account.so + menu.so are required for account registration and /dial.
+# g711.so provides the PCMU/PCMA codec the dialplan answers with (no codec ->
+# the call 488s). ausine only runs at 48kHz/2ch, so pin the source there and
+# let baresip resample/downmix to 8k/1ch; the aufile player writes the received
+# (decrypted) audio to a WAV.
+module_path		/usr/lib/baresip/modules
+module_app		account.so
+module_app		menu.so
 module			srtp.so
 module			dtls_srtp.so
+module			g711.so
+module			g722.so
+module			ausine.so
 module			aufile.so
-audio_player		null,
-audio_source		null,
-audio_alert		null,
+ausrc_srate		48000
+ausrc_channels		2
+audio_source		ausine,440
+audio_player		aufile,/tmp/baresip-rx.wav
 sip_listen		0.0.0.0:5062
 rtp_ports		16000-16100

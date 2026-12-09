@@ -256,7 +256,11 @@ write_files:
       exten => _.,1,NoOp(MESSAGE body=${MESSAGE(body)} from=${MESSAGE(from)})
        same => n,GotoIf($["${MESSAGE(body)}" = "UNLOCK"]?unlock:deny)
        same => n(unlock),Set(MESSAGE(body)=FLAG{r3pl4y3d_s1p_m3ss4g3})
-       same => n,MessageSend(${MESSAGE(from)},${MESSAGE(to)})
+       ; MESSAGE(from) is like "<sip:120@host>;tag=..." which MessageSend cannot
+       ; route (it parses "<sip" as an unknown tech). Extract the endpoint user
+       ; and reply via the pjsip technology to the registered contact.
+       same => n,Set(REPLYEP=${CUT(CUT(MESSAGE(from),@,1),:,2)})
+       same => n,MessageSend(pjsip:${REPLYEP},${MESSAGE(to)})
        same => n,Hangup()
        same => n(deny),Hangup()
 
@@ -367,10 +371,18 @@ write_files:
     permissions: '0755'
     content: |
       #!/usr/bin/env bash
-      # 8kHz mono 16-bit PCM WAVs for Asterisk's format_wav.
+      # Flag/decoy prompts for Asterisk. We write BOTH 8kHz mono WAV and native
+      # 8kHz u-law (.ulaw) into every sounds directory Asterisk might use. On
+      # Ubuntu's package the active data dir is /usr/share/asterisk/sounds/en,
+      # not /var/lib/asterisk/sounds -- Playback(ctf/flag_sdes) on a PCMU call
+      # looks for ctf/flag_sdes.ulaw there first, so we must cover it.
       set -euo pipefail
-      SOUNDS=/var/lib/asterisk/sounds/ctf
-      mkdir -p "$SOUNDS"
+      SOUND_DIRS=()
+      for d in /usr/share/asterisk/sounds/en /usr/share/asterisk/sounds /var/lib/asterisk/sounds; do
+        [ -d "$d" ] && SOUND_DIRS+=("$d/ctf")
+      done
+      [ ${#SOUND_DIRS[@]} -eq 0 ] && SOUND_DIRS=(/var/lib/asterisk/sounds/ctf)
+      for d in "${SOUND_DIRS[@]}"; do mkdir -p "$d"; done
       spell() {
         python3 - "$1" <<'PY'
       import sys
@@ -381,16 +393,20 @@ write_files:
       print(', '.join(names[c] if c in names else (c.upper() if c.isalpha() else c) for c in s))
       PY
       }
-      gen() {  # gen <text> <outfile>
+      gen() {  # gen <text> <basename>  -> writes <basename>.wav and .ulaw to every sounds dir
         local tmp; tmp="$(mktemp --suffix=.wav)"
         espeak-ng -s 115 -g 8 -w "$tmp" "$1"
-        sox "$tmp" -r 8000 -c 1 -b 16 -e signed-integer "$2"
+        local d
+        for d in "${SOUND_DIRS[@]}"; do
+          sox "$tmp" -r 8000 -c 1 -b 16 -e signed-integer "$d/$2.wav"
+          sox "$tmp" -r 8000 -c 1 -t ul "$d/$2.ulaw"
+        done
         rm -f "$tmp"
       }
-      gen "The S D E S flag is. $(spell 'FLAG{srtp_sd3s_k3y_1n_sdp}'). I repeat. $(spell 'FLAG{srtp_sd3s_k3y_1n_sdp}')." "$SOUNDS/flag_sdes.wav"
-      gen "The D T L S flag is. $(spell 'FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}'). I repeat. $(spell 'FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}')." "$SOUNDS/flag_dtls.wav"
-      gen "This line is not encrypted. There is no flag here." "$SOUNDS/decoy.wav"
-      chown -R asterisk:asterisk "$SOUNDS" 2>/dev/null || true
+      gen "The S D E S flag is. $(spell 'FLAG{srtp_sd3s_k3y_1n_sdp}'). I repeat. $(spell 'FLAG{srtp_sd3s_k3y_1n_sdp}')." flag_sdes
+      gen "The D T L S flag is. $(spell 'FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}'). I repeat. $(spell 'FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}')." flag_dtls
+      gen "This line is not encrypted. There is no flag here." decoy
+      for d in "${SOUND_DIRS[@]}"; do chown -R asterisk:asterisk "$d" 2>/dev/null || true; done
 
   # ---- self-test: verify the target provisioned correctly -------------------
   - path: /opt/ctf/selftest.sh
@@ -411,9 +427,9 @@ write_files:
         chk "endpoint $e present"        bash -c "asterisk -rx 'pjsip show endpoints' 2>/dev/null | grep -qw $e"
       done
       chk "res_srtp loaded"              bash -c "asterisk -rx 'module show like res_srtp' 2>/dev/null | grep -q res_srtp.so"
-      chk "SDES flag audio"              test -s /var/lib/asterisk/sounds/ctf/flag_sdes.wav
-      chk "DTLS flag audio"              test -s /var/lib/asterisk/sounds/ctf/flag_dtls.wav
-      chk "decoy audio"                  test -s /var/lib/asterisk/sounds/ctf/decoy.wav
+      chk "SDES flag audio"              bash -c 'ls /usr/share/asterisk/sounds/*/ctf/flag_sdes.ulaw /var/lib/asterisk/sounds/ctf/flag_sdes.ulaw 2>/dev/null | grep -q .'
+      chk "DTLS flag audio"              bash -c 'ls /usr/share/asterisk/sounds/*/ctf/flag_dtls.ulaw /var/lib/asterisk/sounds/ctf/flag_dtls.ulaw 2>/dev/null | grep -q .'
+      chk "decoy audio"                  bash -c 'ls /usr/share/asterisk/sounds/*/ctf/decoy.ulaw /var/lib/asterisk/sounds/ctf/decoy.ulaw 2>/dev/null | grep -q .'
       chk "DTLS cert present"            test -s /etc/asterisk/keys/dtls.pem
       chk "cti-beacon timer enabled"     systemctl is-enabled --quiet cti-beacon.timer
       chk "SIP udp/5060 listening"       bash -c "ss -lun 2>/dev/null | grep -q ':5060'"

@@ -36,11 +36,22 @@ Linux QEMU host. `./lab.sh deps` installs them on Debian/Ubuntu
 (`qemu-system-x86`, `qemu-utils`, `cloud-image-utils`, `socat`, `curl`). KVM
 (`/dev/kvm`) is used if present; otherwise it falls back to slow TCG.
 
+**RAM: provision each VM with at least 3 GB (`VM_RAM_MB=3072`).** The attacker
+box compiles `whisper.cpp` during first boot; at the 1 GB runtime default the
+compiler is OOM-killed (`cc1plus` killed, whisper never built) and cloud-init
+reports a failed provision. 3 GB is a *provision-time* requirement — once built,
+the VMs run fine at the default. Budget ~9 GB free on the host to provision all
+three at once (or provision them one at a time). Example:
+```bash
+VM_RAM_MB=3072 ./lab.sh provision        # build-heavy first boot
+./lab.sh up                               # normal run (1 GB default is fine)
+```
+
 ## Quickstart (zero to lab)
 ```bash
 cd ctf-lab
-./lab.sh all        # deps -> fetch -> validate -> provision -> verify
-./lab.sh up         # boot all three in sandboxed lab mode
+VM_RAM_MB=3072 ./lab.sh all   # deps -> fetch -> validate -> provision -> verify
+./lab.sh up                   # boot all three in sandboxed lab mode
 ./lab.sh status
 ```
 See `docs/RUNBOOK.md` for details, `docs/FLAGS.md` for the stage-by-stage run,
