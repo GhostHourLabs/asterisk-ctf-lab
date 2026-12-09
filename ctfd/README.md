@@ -132,8 +132,8 @@ retried. Scoring is never blocked by it.
 
 **Where it goes:** a Supabase table (`phonehome/supabase.sql`) that only stores
 ciphertext; the anon key in the plugin can insert and read ciphertext only.
-The GhostHourSec dashboard (`pages/scoreboard/index.html`, published on
-GitHub Pages) fetches the rows and decrypts them **in the browser** with the
+The GhostHourSec dashboard (https://ghosthourlabs.github.io/scoreboard/,
+source in the GhostHourLabs.github.io repo at `scoreboard/index.html`) fetches the rows and decrypts them **in the browser** with the
 private key, which is never uploaded anywhere.
 
 ```
@@ -152,7 +152,7 @@ Test it locally (needs Docker; no secrets):
 ./phonehome/test-phonehome.sh                      # throwaway test keypair
 ./phonehome/test-phonehome.sh ~/secure/ghs-phonehome-private.pem  # real key
 # KEEP=1 leaves the stack + mock collector up so you can open the dashboard:
-#   pages/scoreboard/index.html?collector=http://127.0.0.1:8787/rest/v1/phonehome&apikey=test
+#   <GhostHourLabs.github.io>/scoreboard/index.html?collector=http://127.0.0.1:8787/rest/v1/phonehome&apikey=test
 ```
 
 ## Operate
