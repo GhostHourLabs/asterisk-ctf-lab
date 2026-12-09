@@ -35,6 +35,15 @@ BASE_IMAGE_URL="https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-
 BASE_IMAGE_SHA_URL="https://cloud.debian.org/images/cloud/bookworm/latest/SHA512SUMS"
 BASE_IMAGE="debian-12-genericcloud-amd64.qcow2"
 
+# The target VM needs the distro "asterisk" package, which Debian 12 does not
+# ship (not even in backports). Ubuntu 24.04 "noble" has it in universe, so the
+# target boots from the Ubuntu cloud image; dumper/attacker stay on Debian.
+TARGET_IMAGE_URL="https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"
+TARGET_IMAGE_SHA_URL="https://cloud-images.ubuntu.com/noble/current/SHA256SUMS"
+TARGET_IMAGE="noble-server-cloudimg-amd64.img"   # qcow2 despite the .img name
+
+vm_base() { case "$1" in target) echo "$TARGET_IMAGE";; *) echo "$BASE_IMAGE";; esac; }
+
 # Resource sizing (modest; override via env before sourcing if you like)
 VM_RAM_MB="${VM_RAM_MB:-1024}"
 VM_CPUS="${VM_CPUS:-1}"
@@ -76,13 +85,17 @@ accel_args() {
 #   lab      -> ONLY the isolated hub nic (fully sandboxed, no internet)
 #   provision-> hub nic + a user-mode NAT nic (internet for apt/cloud-init)
 # Usage: net_args <mac> <mode>
+# WAN (provision-only NAT) nic MAC: lab MAC with 4th octet set to ee, so the
+# seed's network-config can match it and enable DHCP on it.
+wan_mac() { echo "$1" | sed 's/^\(..:..:..\):..:/\1:ee:/'; }
+
 net_args() {
   local mac="$1" mode="$2"
   local hub="-device virtio-net-pci,netdev=lab,mac=${mac} \
             -netdev socket,id=lab,mcast=${LAB_MCAST}"
   case "$mode" in
     lab)       echo "$hub" ;;
-    provision) echo "$hub -device virtio-net-pci,netdev=wan -netdev user,id=wan" ;;
+    provision) echo "$hub -device virtio-net-pci,netdev=wan,mac=$(wan_mac "$mac") -netdev user,id=wan" ;;
     *)         die "unknown net mode: $mode (use 'lab' or 'provision')" ;;
   esac
 }
@@ -96,12 +109,12 @@ vm_mac() { case "$1" in target) echo "$MAC_TARGET";; dumper) echo "$MAC_DUMPER";
 # Create a persistent qcow2 overlay backed by the read-only base image.
 # Usage: make_overlay <name>  -> prints the overlay path
 make_overlay() {
-  local name="$1" overlay="$IMG_DIR/$1.qcow2"
+  local name="$1" overlay="$IMG_DIR/$1.qcow2" base; base="$(vm_base "$1")"
   need qemu-img
-  [ -f "$IMG_DIR/$BASE_IMAGE" ] || die "base image missing; run common/download-base-image.sh first"
+  [ -f "$IMG_DIR/$base" ] || die "base image $base missing; run common/download-base-image.sh first"
   if [ ! -f "$overlay" ]; then
-    log "creating overlay $overlay (backed by $BASE_IMAGE)"
-    qemu-img create -q -f qcow2 -F qcow2 -b "$IMG_DIR/$BASE_IMAGE" "$overlay" "$VM_DISK_SIZE" >&2
+    log "creating overlay $overlay (backed by $base)"
+    qemu-img create -q -f qcow2 -F qcow2 -b "$IMG_DIR/$base" "$overlay" "$VM_DISK_SIZE" >&2
   fi
   echo "$overlay"
 }
@@ -123,6 +136,12 @@ ethernets:
       macaddress: "$mac"
     set-name: lab0
     addresses: [ "$ip/24" ]
+  wan:
+    match:
+      macaddress: "$(wan_mac "$mac")"
+    set-name: wan0
+    dhcp4: true
+    optional: true
 EOF
 
   cat >"$tmp/meta-data" <<EOF
@@ -190,7 +209,7 @@ vm_running() { local p; p="$(vm_pid "$1")"; [ -n "$p" ] && kill -0 "$p" 2>/dev/n
 
 # Graceful ACPI powerdown via the monitor socket, else SIGTERM.
 vm_stop() {
-  local name="$1" mon="$RUN_DIR/$name.mon" p; p="$(vm_pid "$name")"
+  local name="$1"; local mon="$RUN_DIR/$name.mon" p; p="$(vm_pid "$name")"
   vm_running "$name" || { log "$name not running"; rm -f "$RUN_DIR/$name.pid"; return 0; }
   if command -v socat >/dev/null 2>&1 && [ -S "$mon" ]; then
     printf 'system_powerdown\n' | socat - "UNIX-CONNECT:$mon" >/dev/null 2>&1 || true

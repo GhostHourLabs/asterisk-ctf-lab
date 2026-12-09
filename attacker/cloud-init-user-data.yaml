@@ -33,18 +33,46 @@ packages:
   - cmake
   - pkg-config
   - libsrtp2-dev
+  - libgcrypt20-dev
   - libpcap-dev
   - jq
-  - sipp
+  - sip-tester
   - john
   - hashcat
-  - wordlists
   - openssl
   - iptables
   - curl
   - ca-certificates
 
 write_files:
+  # ----- cracking wordlist -------------------------------------------------
+  # Debian 12 has no 'wordlists' package (that is a Kali thing), so the CTF
+  # ships its own small list at the path the scripts expect. It contains the
+  # lab's real SIP/AMI/ARI secrets plus common passwords, so the digest-auth
+  # and CTI crack challenges resolve. (Purely numeric PINs like 0000/1234 also
+  # fall to the numeric smoke list sip-enum.sh generates on the fly.)
+  - path: /usr/share/wordlists/rockyou.txt
+    permissions: '0644'
+    content: |
+      123456
+      password
+      admin
+      changeme
+      qwerty
+      letmein
+      secret
+      100
+      120
+      1234
+      0000
+      voip2024
+      amp111
+      ariuser
+      asterisk
+      sip
+      voip
+      pbx
+
   # ----- SIP enumeration + auth cracking --------------------------------
   - path: /opt/ctf/sip-enum.sh
     permissions: '0755'
@@ -415,10 +443,20 @@ write_files:
       WD=/opt/ctf/models/whisper.cpp
       if [ ! -d "$WD" ]; then
         mkdir -p /opt/ctf/models
+        # Compiling ggml needs more memory than this VM's RAM; on a low-RAM box
+        # add a temporary swapfile and build single-threaded so cc1plus is not
+        # OOM-killed. (KVM makes the single-threaded build fast enough.)
+        MEM_MB=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
+        SWAP=/opt/ctf/.build-swap
+        if [ "${MEM_MB:-0}" -lt 2048 ] && [ ! -e "$SWAP" ]; then
+          fallocate -l 2G "$SWAP" || dd if=/dev/zero of="$SWAP" bs=1M count=2048
+          chmod 600 "$SWAP"; mkswap "$SWAP" >/dev/null; swapon "$SWAP" || true
+        fi
         git clone --depth 1 https://github.com/ggml-org/whisper.cpp "$WD"
-        cmake -S "$WD" -B "$WD/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
-        cmake --build "$WD/build" -j >/dev/null
+        cmake -S "$WD" -B "$WD/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF >/dev/null
+        cmake --build "$WD/build" -j1 >/dev/null
         bash "$WD/models/download-ggml-model.sh" base.en
+        swapoff "$SWAP" 2>/dev/null || true; rm -f "$SWAP"
       fi
       echo "[models] whisper ready"
       if [ "$PROFILE" = full ]; then
@@ -473,11 +511,13 @@ write_files:
       # Run ONCE during provisioning (needs internet). Installs sipvicious and
       # builds srtp-decrypt against libsrtp2.
       set -euo pipefail
-      # sipvicious (svmap/svwar/svcrack) in an isolated venv on PATH
+      # sipvicious (svmap/svwar/svcrack) in an isolated venv on PATH.
+      # The PyPI package installs console scripts as "sipvicious_svmap" etc.,
+      # so symlink those to the familiar short names on PATH.
       python3 -m venv /opt/sipvicious-venv
       /opt/sipvicious-venv/bin/pip install --no-input sipvicious
       for t in svmap svwar svcrack svreport svcrash; do
-        ln -sf /opt/sipvicious-venv/bin/$t /usr/local/bin/$t 2>/dev/null || true
+        ln -sf "/opt/sipvicious-venv/bin/sipvicious_$t" "/usr/local/bin/$t"
       done
       # srtp-decrypt (SDES SRTP decryptor)
       if [ ! -x /usr/local/bin/srtp-decrypt ]; then
