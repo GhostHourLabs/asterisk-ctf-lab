@@ -13,7 +13,8 @@
 #   down [vm...]         graceful shutdown (ACPI), then kill if needed
 #   verify               re-check provision self-tests from the serial logs
 #   clean                remove overlays, seeds, run state (keeps base image)
-#   all                  deps -> fetch -> validate -> provision -> verify
+#   all                  deps -> fetch -> validate -> provision -> verify -> up
+#                        (turnkey: ends with every VM running in lab mode)
 #
 # VMs are auto-discovered: any of {target,dumper,attacker} that has a
 # cloud-init-user-data.yaml here. Default order: target dumper attacker.
@@ -31,7 +32,9 @@ discover() {   # prints present VMs in canonical order
 }
 pick() { if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else discover; fi; }
 
-PROV_TIMEOUT="${PROV_TIMEOUT:-900}"
+# Provisioning compiles whisper.cpp on the attacker, which is the long pole;
+# give first boot plenty of head-room before declaring a timeout.
+PROV_TIMEOUT="${PROV_TIMEOUT:-1800}"
 
 # Wait for a provision boot to finish: either the qemu process exits
 # (power_state:poweroff) or the self-test sentinel appears in the serial log.
@@ -54,6 +57,11 @@ cmd_validate() { bash "$ROOT/common/validate.sh"; }
 
 cmd_provision() {
   ensure_dirs
+  # First boot builds whisper.cpp on the attacker; cc1plus is OOM-killed at the
+  # 1 GB runtime default, so provision with >=3 GB (override: PROVISION_RAM_MB).
+  # This shadows VM_RAM_MB for the launch_bg calls below (dynamic scope) without
+  # changing the lighter default used by `up`.
+  local VM_RAM_MB="${PROVISION_RAM_MB:-3072}"
   local vm overlay seed rc=0
   for vm in $(pick "$@"); do
     log "=== provisioning $vm ==="
@@ -102,7 +110,13 @@ cmd_clean() {
   log "removed overlays, seeds, run state (base image kept in $IMG_DIR)"
 }
 
-cmd_all() { cmd_deps; cmd_fetch; cmd_validate; cmd_provision; cmd_verify; log "lab ready. Boot it with: $0 up"; }
+cmd_all() {
+  cmd_deps; cmd_fetch; cmd_validate
+  cmd_provision || warn "provisioning reported problems (see self-tests above)"
+  cmd_verify    || warn "verify reported problems (see above)"
+  cmd_up            # boot all VMs in sandboxed lab mode -> turnkey running lab
+  log "lab ready and running. Check: $0 status"
+}
 
 main() {
   local c="${1:-}"; shift || true
