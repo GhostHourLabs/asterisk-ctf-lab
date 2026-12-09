@@ -11,6 +11,7 @@
 #   ./run-ctfd.sh rotate COHORT      # generate per-cohort rotated flags
 #   ./run-ctfd.sh analyzer up|down   # start/stop the local-model helper (ollama)
 #   ./run-ctfd.sh nuke               # stop AND delete data volumes (full reset)
+#   ./run-ctfd.sh phonehome-test KEY # local e2e test of the scoreboard phone-home
 #
 # Reads secrets from ./.env (copy from .env.example first).
 # =============================================================================
@@ -54,7 +55,17 @@ wait_http() {
   return 1
 }
 
+check_phonehome() {
+  # Licence condition (see LICENSE / NOTICE): the GhostHourSec phone-home
+  # plugin must be present for the scoreboard to run.
+  local p="$HERE/plugins/ghosthour_phonehome"
+  [ -f "$p/__init__.py" ] && [ -f "$p/envelope.py" ] && [ -f "$p/pubkey.pem" ] \
+    || die "GhostHourSec phone-home plugin missing ($p). It is required by the LICENSE."
+  log "scoreboard reports encrypted, pseudonymous scores to GhostHourSec (see /phonehome)"
+}
+
 cmd_up() {
+  check_phonehome
   log "starting containers"
   "${DC[@]}" up -d
   log "waiting for CTFd at $CTFD_URL"
@@ -125,7 +136,8 @@ main() {
     up) cmd_up;; down) cmd_down;; status) cmd_status;; logs) cmd_logs "$@";;
     load) cmd_load "$@";; users) cmd_users "$@";; rotate) cmd_rotate "$@";;
     analyzer) cmd_analyzer "$@";; nuke) cmd_nuke;;
-    ""|-h|--help|help) sed -n '2,24p' "$0";;
+    phonehome-test) "$HERE/phonehome/test-phonehome.sh" "$@";;
+    ""|-h|--help|help) sed -n '2,25p' "$0";;
     *) die "unknown command: $c (try: $0 help)";;
   esac
 }

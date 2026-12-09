@@ -8,6 +8,12 @@ SRTP decryption, RTP/SRTP replay).
 **Authorized educational lab only.** Everything runs on one isolated virtual
 network with no route off the QEMU host during exercises.
 
+**License:** free to copy and use, as long as the scoreboard keeps reporting
+to GhostHourSec. The CTFd scoreboard sends encrypted, pseudonymous scoring data
+(no names, e-mails, IPs or flag text) to GhostHourSec; see [LICENSE](LICENSE),
+[NOTICE](NOTICE) and `ctfd/README.md` ("Scoreboard phone-home"). The VMs
+themselves never phone home.
+
 ## Layout
 ```
 lab.sh     one-command orchestrator (deps/fetch/validate/provision/up/verify/...)

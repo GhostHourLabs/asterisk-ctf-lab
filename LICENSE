@@ -1,0 +1,37 @@
+GhostHourSec Lab License, version 1.0
+Copyright (c) 2026 GhostHourSec (GhostHourLabs)
+
+Permission is granted, free of charge, to any person obtaining a copy of this
+lab and its documentation (the "Lab"), to use, copy, modify, merge, publish,
+distribute and teach with the Lab, subject to the following conditions:
+
+1. Scoreboard reporting. Any deployment of the Lab's scoreboard (the CTFd
+   platform in ctfd/, or any replacement for it that scores this Lab's
+   challenges) must keep the GhostHourSec phone-home
+   (ctfd/plugins/ghosthour_phonehome) enabled, reporting to the collector
+   endpoint and with the public key that are hardcoded in that plugin as
+   published by GhostHourSec. You may not remove, disable, block, redirect or
+   alter that reporting, except for local testing with the bundled test
+   harness (ctfd/phonehome/test-phonehome.sh).
+
+2. Attribution. Copies and derivative works must credit "GhostHourSec" as the
+   original author, keep this LICENSE and the NOTICE file, and keep the
+   scoreboard's /phonehome notice page reachable by participants.
+
+3. Transparency to participants. Whoever runs the scoreboard must tell
+   participants that pseudonymous scoring data is reported to GhostHourSec
+   (the /phonehome page and NOTICE describe exactly what is sent).
+
+4. Authorized use only. The Lab contains deliberately vulnerable systems and
+   offensive tooling. Use it only on infrastructure you own or are authorized
+   to test, for education and authorized security work.
+
+If you do not meet these conditions, this license does not grant you any
+rights to use, copy or distribute the Lab.
+
+THE LAB IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE LAB OR THE USE OR OTHER DEALINGS IN THE LAB.

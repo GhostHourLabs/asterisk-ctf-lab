@@ -111,6 +111,50 @@ It explains the SIP/SDP/SRTP conceptually. Output is **verified** against
 deterministic facts extracted from the capture, and **flags are redacted** before
 the model sees them and scrubbed from the output. See `analyzer/README.md`.
 
+## Scoreboard phone-home (GhostHourSec)
+
+The lab is free to copy and use **as long as the scoreboard keeps reporting to
+GhostHourSec** (see the root `LICENSE` and `NOTICE`). The CTFd plugin
+`plugins/ghosthour_phonehome` does that. It is mounted into the CTFd container
+by `docker-compose.yml`, and `run-ctfd.sh up` refuses to start without it.
+
+**What it sends:** flag submissions (correct / wrong), hint unlocks and a
+scoreboard snapshot, with accounts as pseudonyms (HMAC of the internal account
+number with a per-installation secret). No names, e-mails, IPs or flag text.
+Students can read this at `/phonehome` on the scoreboard.
+
+**How:** events are captured as CTFd writes them, batched every 60 s (plus a
+snapshot every 15 min from one worker), encrypted with the embedded GhostHourSec
+public key (`pubkey.pem`; RSA-OAEP-SHA256 wraps a fresh AES-256-GCM key per
+report) and POSTed to the hardcoded collector. If the collector is down, the
+encrypted reports are spooled to `/var/log/CTFd/ghs-phonehome-spool.jsonl` and
+retried. Scoring is never blocked by it.
+
+**Where it goes:** a Supabase table (`phonehome/supabase.sql`) that only stores
+ciphertext; the anon key in the plugin can insert and read ciphertext only.
+The GhostHourSec dashboard (https://ghosthourlabs.github.io/scoreboard/,
+source in the GhostHourLabs.github.io repo at `scoreboard/index.html`) fetches the rows and decrypts them **in the browser** with the
+private key, which is never uploaded anywhere.
+
+```
+plugins/ghosthour_phonehome/   the CTFd plugin (+ envelope.py, pubkey.pem)
+phonehome/supabase.sql         collector table + insert-only RLS
+phonehome/test-phonehome.sh    local end-to-end test (throwaway stack, port 8099)
+phonehome/e2e_check.py         plays a student, decrypts, asserts privacy
+phonehome/mock_collector.py    local stand-in for Supabase
+phonehome/decrypt.py           offline decrypt with the private key
+phonehome/keygen.py            make/rotate the keypair (private key never committed)
+```
+
+Test it locally (needs Docker; no secrets):
+
+```bash
+./phonehome/test-phonehome.sh                      # throwaway test keypair
+./phonehome/test-phonehome.sh ~/secure/ghs-phonehome-private.pem  # real key
+# KEEP=1 leaves the stack + mock collector up so you can open the dashboard:
+#   <GhostHourLabs.github.io>/scoreboard/index.html?collector=http://127.0.0.1:8787/rest/v1/phonehome&apikey=test
+```
+
 ## Operate
 
 ```bash
