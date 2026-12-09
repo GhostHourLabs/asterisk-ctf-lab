@@ -1,67 +1,72 @@
 # Progressive hints & scoring
 
-Each flag offers tiered hints; **taking a hint deducts points**. Hint text below
-is curated and correct, so scoring never depends on model output. The attacker's
-local `analyst.sh` can *elaborate* a hint offline, but students verify it against
-the ground-truth facts the tool prints (see `docs/TESTING.md`).
+Each level offers tiered hints, and **taking a hint deducts points**. The hints
+are written to *guide thinking*, not to hand over steps: a hint should move you
+from "I'm stuck" to "I know what to try next", never to "paste this". None of
+them prints a command line, a flag, or a key — those stay in the instructor
+answer key. If you find yourself able to solve a level purely by reading its
+hints, the hints are too strong; tell the instructor.
 
-Suggested deduction: **−10% / −25% / −50%** of the flag's value for tiers 1/2/3.
+The attacker's local `analyst.sh` can *elaborate* a hint offline, but it prints
+the capture's ground-truth facts first and tells you to verify its reading
+against them — scoring never depends on model output.
 
-## Stage 1 — Recon
-1. The service you want speaks on a well-known UDP port used by IP phones.
-2. Try `nmap -sU -p 5060 --script sip-methods 10.13.37.10`.
-3. Run `/opt/ctf/sip-enum.sh 10.13.37.10`; read the `svmap` output.
+Suggested deduction: **−10% / −25% / −50%** of the level's value for tiers 1/2/3.
 
-## Stage 2 — Enumeration + SIP auth crack
-1. Not every extension number exists; the server answers differently for real ones.
-2. `svwar` enumerates extensions; `svcrack` brutes the password.
-3. The passwords are weak (think PIN-length / the extension itself). Point a small
-   wordlist at `svcrack`.
+## Level 1 — Recon
+1. A SIP responder rarely stays quiet about itself. What does it put in its
+   responses that it did not strictly have to?
+2. One well-known UDP port, one simple request method, and read the response
+   header that names the software.
 
-## Stage 3 — Traffic dump
-1. The dumper sees everything on the hub — you just have to be recording.
-2. `sudo systemctl start ctf-capture`, trigger a call, then stop and look in
-   `/var/captures/`.
-3. `/opt/ctf/victim-call.sh both` makes both calls happen now.
+## Level 2 — CTI signaling
+1. The PBX has a management/automation plane as well as its call plane. More than
+   one, in fact — on well-known ports.
+2. At least one of those planes can run in **cleartext**. If it does, what do you
+   actually need in order to read what it emits — credentials, or just a seat on
+   the wire?
+3. Think about what a legitimate management client *receives* once it is trusted
+   — the interesting thing here arrives on a recurring schedule, not on demand.
 
-## Stage 4 — CTI signaling analysis
-1. The interesting metadata is in the SDP of the call setup.
-2. `/opt/ctf/sip-summary.sh <pcap>` — look at the `a=crypto` and the AMI events.
-3. The 120→700 call hands you the SRTP key in clear; the 121→701 call does not.
+## Level 3 — SRTP via SDES
+1. The call to the SDES endpoint is encrypted — but step back: how was the media
+   key agreed? SDES is named for the fact that it does this one specific way.
+2. That key did not travel secretly. Re-read the **signaling** for this call; the
+   key is sitting in a field of the session description.
+3. You have the key, but your decryption is noise. Media has a direction — whose
+   key is this, and which stream (which source) is encrypted with it? Match the
+   key to the party that answered the call.
 
-## Stage 5a — Crack SRTP (SDES, easy)
-1. For the 120 call, the media key is sitting in the signaling you just read.
-2. That base64 after `inline:` is the SRTP master key|salt.
-3. `/opt/ctf/srtp-crack.sh <pcap>` pulls it and decrypts for you.
+## Level 4 — SRTP via DTLS (keep it hard)
+Any genuine path counts (active MITM, by-hand MITM, or a credential pivot).
+1. Your level-3 approach — find the key in the signaling, decrypt — will fail
+   here, by design. Ask *why* DTLS-SRTP is normally considered safe against a
+   sniffer, and what single thing it relies on being honest.
+2. The key is negotiated inside the handshake (forward secrecy), so it is not in
+   the signaling and cannot be brute-forced. But the handshake trusts a value
+   that *was* in the signaling — and that signaling had no integrity protection.
+   Which value, and who got to see/alter it in transit?
+3. To abuse that trust you must first be in a position to alter what each party
+   sees. On a shared segment, how does one host end up in the middle of two
+   others' conversation?
+4. Once you are in the middle and both legs trust *your* identity, you terminate
+   the encryption yourself — once per leg. You now hold key material per
+   direction. Only one direction carries the flag audio; decide which before you
+   decrypt.
+5. *Different route, same flag:* if you can become a legitimate party to the
+   secure call rather than an eavesdropper, you don't need to be in the middle at
+   all. What would let you register and place/answer that call as a trusted
+   endpoint? (The rest — decrypt, extract, listen — is still yours to do.)
 
-## Stage 5b — Crack SRTP (DTLS-SRTP, hard, higher points)
-1. The 121 call's key is NEVER in the signaling, and it can't be brute-forced.
-   Ask *why* DTLS-SRTP is normally safe — and what it relies on.
-2. It trusts the `a=fingerprint` in the SDP. That SDP rode over **cleartext,
-   unauthenticated SIP**. What could an on-path attacker do to it?
-3. Active MITM: get on-path (`mitm/arpspoof.py`), swap the fingerprint to your own
-   cert (`mitm/sip-mitm.py` + `mitm/dtls-keyexport.sh`), terminate DTLS on both
-   legs, export each leg's SRTP key, decrypt. `mitm/run-mitm.sh` walks it.
-
-> Any genuine attacker technique that recovers the media is a valid solve (guided
-> or fully manual MITM, or via a cracked account that grants media access).
-
-## Stage 6 — Extract the message
-1. The flag is spoken in the call audio, not in text.
-2. `/opt/ctf/extract-media.sh <decrypted.pcap>` → a WAV. Listen to it.
-3. Offline transcribe: `/opt/ctf/transcribe.sh stream-0.wav` (verify by ear).
-
-## Stage 7 — Replay the message
-1. SRTP without replay protection accepts packets it has seen before.
-2. `rtp-replay.py raw --pcap <cap> --dst 10.13.37.10 --dport <port>` resends the
-   captured media verbatim.
-3. Or inject fresh audio: `rtp-replay.py inject --wav msg.wav ...`.
+## Level 5 — Replay (bonus)
+1. One SIP method here is answered only when its body says a particular word.
+2. The target does nothing to confirm a message is *fresh*. If you have seen a
+   legitimate one, what stops you from presenting it again?
 
 ## Anti-abuse (burn hints, re-register for full score?)
 This is enforced by the **scoreboard**, not the VMs. Recommended (own thread):
 - Use **CTFd** — native per-hint cost + accounts.
 - **Disable self-registration**; instructors provision accounts (this is a known
-  class, not a public event).
-- Use **per-team dynamic flag instances** so a fresh account gets a different flag
-  and still carries its own recorded hint penalty — copying a teammate's flag or
-  re-registering doesn't dodge the deduction.
+  class, not a public event), so a hint penalty sticks to the real person.
+- Use **per-cohort flag rotation** so a dumped answer key from a prior run, or a
+  teammate's flag, does not help — and the recorded hint penalty still applies.

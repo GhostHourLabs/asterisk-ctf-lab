@@ -42,18 +42,22 @@ Change these in `common/lib.sh` (one place) if you re-address the lab.
 - **SIP** on UDP/5060, cleartext (so recon + enumeration are in scope).
 - **SRTP keying = BOTH paths are in scope** (confirmed by GhostHourSec — train both,
   higher points for the harder one):
-  - **SDES (easy, stage 5a)**: the media key travels in the SDP `a=crypto` line
-    over cleartext SIP; `srtp-crack.sh` lifts it directly.
-  - **DTLS-SRTP (hard, stage 5b)**: the key is negotiated encrypted, so it is
-    **not** in signaling. Instead the CTI logs must leak a crackable hash whose
-    recovered secret yields the DTLS keying material. `cti-crack.sh` cracks the
-    hash; `srtp-dtls-decrypt.sh` decrypts given a keylog or exported SRTP key.
-    **Open:** the target build must decide exactly what the logs leak — a DTLS
-    (pre-)master-secret keylog, or an exported SRTP master key — so the two
-    sub-cases of `srtp-dtls-decrypt.sh` match reality.
+  - **SDES (medium-hard, level 3)**: the media key travels in the SDP `a=crypto`
+    line over cleartext SIP; the student recovers it from the signaling, then
+    `srtp-crack.sh` decrypts the media once given that key.
+  - **DTLS-SRTP (hard, level 4)**: the key is negotiated inside the handshake
+    with forward secrecy (ECDHE), so it is **not** in signaling and cannot be
+    brute-forced — and there is **no planted key leak**. The weakness is trust,
+    not crypto: the peer DTLS fingerprint rides in the cleartext, unauthenticated
+    SIP/SDP, so an on-path attacker controls which certificate each leg trusts.
+    The realistic solve is an active DTLS-SRTP MITM (`mitm/`); a credential pivot
+    (register as a cracked endpoint and terminate DTLS as a legitimate peer) is an
+    equally valid path. `srtp-dtls-decrypt.sh` decrypts once a leg's SRTP key has
+    been exported.
 - **CTI** is read here as **Asterisk AMI** (TCP/5038) and/or **ARI** (HTTP
-  8088/8089). The capture filter records these when they are in cleartext. For
-  5b the Asterisk logs (full/messages, or AMI/ARI) must contain the leaked hash.
+  8088/8089). The capture filter records these when they are in cleartext — the
+  level-2 flag rides a cleartext AMI beacon. (The DTLS level plants no leak in
+  these logs; its solve is the active MITM / credential pivot above.)
 - **Audio codec** assumed **PCMU (G.711 µ-law), 8 kHz** for media extraction.
 
-These are assumptions — see the thread for the remaining open question (5b leak).
+These match the target build as finalised (DTLS = realistic active MITM, no leak).

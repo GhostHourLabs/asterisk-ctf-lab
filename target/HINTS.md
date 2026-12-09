@@ -1,11 +1,14 @@
 # Graduated Hints (for a point-deducting hint system)
 
-Each stage has hints ordered least→most revealing. Load them into the scoring
-platform (e.g. CTFd "hints") so unlocking one **deducts** from that stage's
-award. Suggested deduction is a % of the stage's points; tune to taste.
+Each level has hints ordered least→most revealing. Load them into the scoring
+platform (e.g. CTFd "hints") so unlocking one **deducts** from that level's
+award. Suggested deduction is a % of the level's points; tune to taste.
 
 > Philosophy (per GhostHourSec): the exploit paths are **realistic — no planted
-> shortcuts**. Hints only guide technique; they never hand over a flag.
+> shortcuts**. Hints guide *thinking*, with increasing specificity, but never
+> print a command, a credential, a key, or a flag. A student who reads every
+> hint should understand what to attempt and why; they should still have to
+> carry it out. Full spoilers belong in `FLAGS.md` (instructor-only), not here.
 
 ## Anti–hint-farming (how to stop "burn all hints, then re-score on a new account")
 
@@ -22,46 +25,52 @@ the platform, not the VM:
    re-randomising), so a dumped answer key from a prior run is useless.
 
 > Scope note: this is a **scoring-platform** feature, not part of the target VM.
-> It belongs to the lab's flag-submission/scoring piece (still an open choice in
-> the project: manual self-check vs CTFd). Recommend CTFd with self-registration
-> disabled. Coordinator asked to route this.
+> Recommend CTFd with self-registration disabled.
 
 ---
 
-## Stage 1 — Recon  (deduct ~20% / hint)
-1. The PBX answers SIP on UDP/5060. What does it tell you about itself in every
-   response? (think headers)
-2. Send an `OPTIONS` and read the `User-Agent` (sngrep, or `nmap --script
-   sip-methods`).
+## Level 1 — Recon  (deduct ~20% / hint)
+1. A SIP responder rarely stays quiet about itself. What does it volunteer in
+   every response that it did not strictly have to?
+2. One well-known UDP port, one simple request method, and read the response
+   header that names the software.
 
-## Stage 2 — CTI signaling  (deduct ~20% / hint)
-1. There's a second management service on a well-known Asterisk TCP port.
-2. It's AMI on 5038, cleartext. Default FreePBX-style creds get you in; then
-   watch the events.
-3. Log in as `admin`, wait ≤60s for the recurring `UserEvent`.
+## Level 2 — CTI signaling  (deduct ~20% / hint)
+1. Besides placing calls, the PBX exposes a management/automation plane — on a
+   well-known port, and in this build, in the clear.
+2. If that plane is cleartext, decide what you actually need to read it: valid
+   credentials, or just a position on the wire. The lab lets you do either.
+3. What a trusted management client *receives* is the point — and here it arrives
+   on a recurring schedule, not only when you ask.
 
-## Stage 3 — SRTP via SDES  (deduct ~25% / hint)
-1. The "secure" call to 700 is encrypted — but how was the key exchanged?
-2. SDES puts the SRTP key in the SIP/SDP in the clear. Find the `a=crypto` line
-   in your capture.
-3. Feed that inline key to `srtp-crack.sh`, then `extract-media.sh` the result.
+## Level 3 — SRTP via SDES  (deduct ~25% / hint)
+1. The call to the SDES endpoint is encrypted. Step back and ask how its media
+   key was agreed — SDES is defined by doing that one specific way.
+2. That key did not travel secretly. Re-read the **signaling** for this call; the
+   key is a field in the session description.
+3. Your decryption is noise? Media has a direction. Work out whose key you hold
+   and which stream (which source) it protects, and match it to the party that
+   answered.
 
-## Stage 4 — SRTP via DTLS  (deduct ~15% / hint — keep it hard)
-Any realistic path counts (MITM, manual MITM, or SIP-auth pivot).
-1. The 701 call is DTLS-SRTP: the key is inside the handshake (ECDHE/forward
-   secrecy), so passive sniffing and brute force are out. Attack the trust, not
-   the crypto.
-2. The DTLS `a=fingerprint` rides in the **cleartext SIP/SDP** with no integrity
-   protection. Whoever controls what each party sees in that SDP controls which
-   certificate is trusted.
-3. Get on the path — ARP-spoof both legs on the hub (arpspoof/ettercap/scapy).
-4. Rewrite each side's `a=fingerprint` to your own cert and run a DTLS-SRTP MITM
-   proxy; you then hold both legs' SRTP keys → decrypt → the flag is spoken.
-5. *Alternative (pivot):* crack ext 121's password (hashcat `-m 11400` on the
-   captured SIP digest), register as a second contact, and just dial 701 over
-   your own DTLS leg.
+## Level 4 — SRTP via DTLS  (deduct ~15% / hint — keep it hard)
+Any realistic path counts (MITM, by-hand MITM, or a credential pivot).
+1. Your level-3 move will fail here by design. Ask *why* DTLS-SRTP is normally
+   safe against a sniffer, and the one thing it relies on being honest.
+2. The media key is negotiated inside the handshake (forward secrecy): not in the
+   signaling, not brute-forceable. But the handshake trusts a value that *was* in
+   the signaling, and that signaling had no integrity protection. Which value,
+   and who could see or change it in transit?
+3. To change what each party sees, you first have to sit between them. On a shared
+   segment, how does one host insert itself into two others' conversation?
+4. Once both legs trust *your* identity, you terminate the encryption yourself,
+   one leg at a time, and hold key material per direction. Only one direction
+   carries the flag audio — decide which before decrypting.
+5. *Alternative (pivot):* if you can become a legitimate party to the secure
+   call rather than an eavesdropper, you need not be in the middle at all. What
+   would let you register and take part as a trusted endpoint? (Recovering a weak
+   secret is in scope — but the decrypt/extract/listen chain is still yours.)
 
-## Stage 5 — Replay (bonus)  (deduct ~25% / hint)
-1. One SIP method here triggers a response when its body is a magic word.
-2. It's a SIP `MESSAGE` with body `UNLOCK`. Capture a legit one…
-3. …and replay it from the attacker — there's no nonce/timestamp binding.
+## Level 5 — Replay (bonus)  (deduct ~25% / hint)
+1. One SIP method here is answered only when its body carries a particular word.
+2. The target never checks that a message is *fresh*. If you have captured a
+   legitimate one, what stops you presenting it again?
