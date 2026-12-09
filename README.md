@@ -54,7 +54,8 @@ VM_RAM_MB=3072 ./lab.sh all   # deps -> fetch -> validate -> provision -> verify
 ./lab.sh up                   # boot all three in sandboxed lab mode
 ./lab.sh status
 ```
-See `docs/RUNBOOK.md` for details, `docs/FLAGS.md` for the stage-by-stage run,
+See `docs/RUNBOOK.md` for details, `docs/FLAGS.md` for the learning path (what
+each level teaches — methodology, not a command recipe),
 `docs/TESTING.md` for how it self-verifies. (The individual `run-<vm>.sh
 provision|lab` scripts still work for driving one VM by hand with a live console.)
 

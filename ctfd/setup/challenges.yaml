@@ -7,6 +7,10 @@
 #   - Hint ladders mirror target/HINTS.md (least -> most revealing). Each hint
 #     has a point COST and a prerequisite on the previous hint, so a student
 #     must spend the cheaper hints before the revealing ones.
+#   - Hints GUIDE THINKING; they never print a command, a credential, a key or a
+#     flag (per GhostHourSec: realistic, no planted shortcuts). Descriptions say
+#     what to look for and why, not which command to run. Full spoilers live in
+#     target/FLAGS.md (instructor-only), not here.
 #   - type: dynamic => decaying score (worth less as more teams solve / later).
 #
 # Anti-abuse lives in `config` below: self-registration is DISABLED. A student
@@ -42,72 +46,73 @@ config:
 # which the value starts dropping (CTFd "logarithmic" dynamic scoring).
 challenges:
   - slug: recon
-    name: "Stage 1 — Recon"
+    name: "Level 1 — Recon"
     category: "1. Recon"
     type: dynamic
     initial: 10
     minimum: 5
     decay: 15
     description: |
-      The PBX at **10.13.37.10** answers SIP on UDP/5060 in the clear.
-      Fingerprint the service and read what it tells you about itself.
-      The flag is leaked in a SIP response header.
-
-      Tools on the attacker box: `nmap --script sip-methods`, `svmap`, `sngrep`.
+      The PBX at **10.13.37.10** answers SIP on UDP/5060 in the clear. Find the
+      telephony service and read what it volunteers about itself — the flag is a
+      piece of information it leaks in its own responses. The lesson is the habit
+      of reading every field a service hands you. The attacker box has the SIP
+      recon tooling you need; knowing *what to look for* is the challenge.
     flag: "FLAG{r3c0n_s1p_ua_b4nn3r}"
     # ~20% of 10 per hint -> 2 each
     hints:
-      - content: "The PBX answers SIP on UDP/5060. What does it tell you about itself in *every* response? (think headers)"
+      - content: "A SIP responder rarely stays quiet about itself. What does it volunteer in *every* response that it did not strictly have to? (think headers)"
         cost: 2
-      - content: "Send an `OPTIONS` and read the `User-Agent` (sngrep, or `nmap --script sip-methods`)."
+      - content: "One well-known UDP port and one simple request method; then read the response header that names the software."
         cost: 2
 
   - slug: cti
-    name: "Stage 2 — CTI signaling (AMI)"
+    name: "Level 2 — CTI signaling (AMI)"
     category: "2. CTI signaling"
     type: dynamic
     initial: 20
     minimum: 8
     decay: 15
     description: |
-      Asterisk exposes a computer-telephony management interface in the clear.
-      Get onto it (or sniff it from the dumper) and watch the events — a beacon
-      carries the flag.
+      Besides placing calls, Asterisk exposes a computer-telephony management
+      plane — and in this build it can run in the clear. Decide whether you will
+      authenticate to it or simply observe it from the dumper, then watch what a
+      trusted client receives: a beacon carries the flag.
     flag: "FLAG{cti_4mi_us3r3v3nt}"
     # ~20% of 20 per hint -> 4 each
     hints:
-      - content: "There's a second management service on a well-known Asterisk TCP port."
+      - content: "The PBX has a management/automation plane as well as its call plane — more than one, in fact, on well-known ports."
         cost: 4
-      - content: "It's AMI on 5038, cleartext. Default FreePBX-style creds get you in; then watch the events."
+      - content: "At least one of those planes runs in cleartext. If it does, what do you actually need to read it — credentials, or just a seat on the wire?"
         cost: 4
-      - content: "Log in as `admin` (secret `amp111`), wait <=60s for the recurring `UserEvent`."
+      - content: "What a trusted management client *receives* is the point, and here it arrives on a recurring schedule, not only when you ask."
         cost: 4
 
   - slug: srtp_sdes
-    name: "Stage 3 — SRTP via SDES (easy)"
+    name: "Level 3 — SRTP via SDES (medium-hard)"
     category: "3. SRTP cracking"
     type: dynamic
     initial: 30
     minimum: 12
     decay: 12
     description: |
-      A "secure" call is placed to extension **700**. It's SRTP — but the keying
-      was done with SDES. Capture the call (dumper), recover the key, decrypt the
-      media, and listen: the flag is spoken in the audio.
-
-      Tools: `sip-summary.sh`, `srtp-crack.sh`, `extract-media.sh`.
+      A "secure" call is placed to extension **700**. It is SRTP — but the keying
+      was done with SDES, which agrees the key one specific way. Capture the call
+      on the dumper, understand how that key reached the wire, recover it, decrypt
+      the correct direction of media, and listen: the flag is spoken in the audio.
+      The attacker box can decrypt the media once *you* supply the key you found.
     flag: "FLAG{srtp_sd3s_k3y_1n_sdp}"
     # ~25% of 30 per hint -> ~7 each
     hints:
-      - content: "The 'secure' call to 700 is encrypted — but how was the key exchanged?"
+      - content: "The 'secure' call to 700 is encrypted — step back and ask how its media key was agreed. SDES is named for doing that one specific way."
         cost: 7
-      - content: "SDES puts the SRTP master key in the SIP/SDP in the clear. Find the `a=crypto` line in your capture."
+      - content: "That key did not travel secretly. Re-read the signaling for this call; the key is a field in the session description."
         cost: 7
-      - content: "Feed that inline key to `srtp-crack.sh`, then `extract-media.sh` the result and listen."
+      - content: "Getting noise instead of audio? Media has a direction — work out whose key you hold and which stream it protects, and match it to the party that answered."
         cost: 8
 
   - slug: srtp_dtls
-    name: "Stage 4 — SRTP via DTLS-SRTP (hard)"
+    name: "Level 4 — SRTP via DTLS-SRTP (hard)"
     category: "3. SRTP cracking"
     type: dynamic
     initial: 50
@@ -116,44 +121,42 @@ challenges:
     description: |
       A second secure call goes to extension **701** — this one is DTLS-SRTP, so
       the key is negotiated inside the handshake with forward secrecy. Passive
-      sniffing and brute force will NOT work. There is **no planted key leak**:
-      you must attack it like a real adversary. Any realistic path counts.
-
-      Tools: `sngrep`, ARP-spoof (arpspoof/ettercap/scapy), the DTLS-MITM proxy,
-      `hashcat -m 11400` (SIP-auth pivot). See HINTS.md ladder.
+      sniffing and brute force will NOT work, and there is **no planted key leak**.
+      You must attack it like a real adversary, chaining several skills rather than
+      running one tool. Any realistic path counts — a full active MITM, a by-hand
+      MITM, or becoming a legitimate party to the call. Highest award in the lab.
     flag: "FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}"
     # keep it hard: ~15% of 50 per hint -> ~7-8 each
     hints:
-      - content: "The 701 call is DTLS-SRTP: the key is inside the handshake (ECDHE/forward secrecy), so passive sniffing and brute force are out. Attack the trust, not the crypto."
+      - content: "Your SDES approach will fail here by design. Ask *why* DTLS-SRTP is normally safe against a sniffer, and the one thing it relies on being honest."
         cost: 7
-      - content: "The DTLS `a=fingerprint` rides in the **cleartext SIP/SDP** with no integrity protection. Whoever controls what each party sees in that SDP controls which certificate is trusted."
+      - content: "The media key is negotiated inside the handshake (forward secrecy): not in the signaling, not brute-forceable. But the handshake trusts a value that *was* in the signaling, and that signaling had no integrity protection. Which value, and who could see or alter it in transit?"
         cost: 7
-      - content: "Get on the path — ARP-spoof both legs on the hub (arpspoof/ettercap/scapy)."
+      - content: "To change what each party sees, you first have to sit between them. On a shared segment, how does one host insert itself into two others' conversation?"
         cost: 8
-      - content: "Rewrite each side's `a=fingerprint` to your own cert and run a DTLS-SRTP MITM proxy; you then hold both legs' SRTP keys -> decrypt -> the flag is spoken."
+      - content: "Once both legs trust *your* identity, you terminate the encryption yourself, one leg at a time, and hold key material per direction. Only one direction carries the flag audio — decide which before decrypting."
         cost: 8
-      - content: "Alternative (pivot): crack ext 121's password (hashcat `-m 11400` on the captured SIP digest), register as a second contact, and just dial 701 over your own DTLS leg."
+      - content: "Different route, same flag: if you can take part in the secure call as a legitimate endpoint instead of eavesdropping, you need not be in the middle at all. What would let you register and join as a trusted party? (Recovering a weak secret is in scope; the decrypt/extract/listen chain is still yours.)"
         cost: 8
 
   - slug: replay
-    name: "Stage 5 — Message replay (bonus)"
+    name: "Level 5 — Message replay (bonus)"
     category: "4. Replay"
     type: dynamic
     initial: 20
     minimum: 8
     decay: 15
     description: |
-      One SIP method on this PBX triggers a response when its body is a magic
-      word. There is no nonce/timestamp binding, so a captured request can be
-      replayed. Do it, and read the reply.
-
-      Tools: `sngrep`/capture, `sipexer`, `rtp-replay.py`.
+      One SIP method on this PBX is answered only when its body carries a
+      particular value, and the target does nothing to confirm a message is
+      *fresh*. Capture a legitimate instance of that exchange, present it again,
+      and read the reply.
     flag: "FLAG{r3pl4y3d_s1p_m3ss4g3}"
     # ~25% of 20 per hint -> 5 each
     hints:
-      - content: "One SIP method here triggers a response when its body is a magic word."
+      - content: "One SIP method here is answered only when its body carries a particular value."
         cost: 5
-      - content: "It's a SIP `MESSAGE` with body `UNLOCK`. Capture a legit one..."
+      - content: "The target never checks that a message is *fresh*. Capture a legitimate instance of that exchange first."
         cost: 5
-      - content: "...and replay it from the attacker — there's no nonce/timestamp binding."
+      - content: "Nothing binds that message to a nonce or timestamp — so present the captured one again and read what comes back."
         cost: 5

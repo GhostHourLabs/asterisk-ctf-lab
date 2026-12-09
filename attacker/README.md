@@ -13,19 +13,28 @@ isolated-lab use only.
 Console login: `ctf` / `ctf`. IP `10.13.37.30` on `lab0`.
 
 ## In-guest tools (`/opt/ctf/`)
+These are **primitives**, not solve buttons. Each does one real step and expects
+you to know which step you are on and what to feed it. Reading the first dozen
+lines of any script tells you what it needs and why.
 - **`sip-enum.sh <ip> [range] [wordlist]`** — nmap SIP scripts + sipvicious
-  `svmap`/`svwar`/`svcrack` (stages 1–2).
-- **`srtp-crack.sh <pcap> [outdir]`** — *stage 5a (easy, SDES)*: recovers the SDES
-  key from the captured SDP and decrypts SRTP to `outdir/decrypted.pcap`.
-- **`mitm/` — *stage 5b (hard, DTLS-SRTP), the real active attack*** (no key
-  leak; see `docs/FLAGS.md`):
-  - `mitm/run-mitm.sh` — guided walk-through of the whole attack.
+  `svmap`/`svwar`/`svcrack` for recon and enumeration (levels 1–2). Read its
+  output; it does not tell you which results matter.
+- **`srtp-crack.sh <pcap> --key <inline-b64> [outdir]`** — *level 3 (SDES)*:
+  decrypts the SRTP media **once you supply the SDES key you recovered** from the
+  signaling. It will not find the key for you — that is the level.
+- **`mitm/` — *level 4 (DTLS-SRTP), the real active attack*** (no key leak; see
+  `docs/FLAGS.md`):
+  - `mitm/run-mitm.sh` — prints a **map of the attack's stages** and the question
+    each one poses. It runs nothing and fills in no arguments.
   - `mitm/arpspoof.py <a> <b> [iface]` — ARP-poison onto the path.
-  - `mitm/sip-mitm.py` — SDP/fingerprint rewriter (optional: target has `dtls_verify=no`).
+  - `mitm/sip-mitm.py` — SDP/fingerprint rewriter (target has `dtls_verify=no`).
   - `mitm/dtls-keyexport.sh fingerprint|serve|connect` — attacker DTLS endpoint;
     prints the exported SRTP key|salt.
+  - `mitm/dtls-cred-extract.sh` — credential-pivot primitive: terminates DTLS as
+    a cracked endpoint and **exports the leg's key material**. It stops there;
+    decrypt/extract/transcribe is still yours.
 - **`srtp-dtls-decrypt.sh <pcap> (--keylog F | --srtp-key B64) [outdir]`** —
-  decrypt SRTP once a key is in hand (from the MITM leg, or SDES).
+  decrypt SRTP once a key is in hand (from a MITM leg).
 - **`cti-crack.sh <log|pcap> [wordlist]`** — crack SIP/CTI account hashes
   (`john`/`hashcat`); helps the account-access route, **not** an SRTP key leak.
 - **`extract-media.sh <pcap> [outdir]`** — decrypted RTP → WAV (stage 6).
