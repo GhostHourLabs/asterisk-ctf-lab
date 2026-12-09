@@ -1,0 +1,5 @@
+# baresip "accounts" for the CTF victim auto-caller (deploy on the DUMPER .20).
+# Two identities, one per SRTP keying path, so both the SDES and the DTLS-SRTP
+# flag calls get generated on the wire for students to capture.
+<sip:120@10.13.37.10>;auth_pass=120;mediaenc=srtp;regint=60;ptime=20
+<sip:121@10.13.37.10>;auth_pass=voip2024;mediaenc=dtls_srtp;regint=60;ptime=20

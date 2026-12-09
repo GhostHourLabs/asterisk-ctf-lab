@@ -1,0 +1,32 @@
+# =============================================================================
+# Optional local-model helper for the CTF: an ollama server that analyze.py
+# talks to, to explain captured SIP/SRTP to students (output is verified against
+# deterministic ground truth; flags are never revealed — see analyze.py).
+#
+#   ../run-ctfd.sh analyzer up
+#   docker exec -it ctf-ollama ollama pull llama3.1:8b   # or a larger local model
+#
+# GPU is used automatically if the NVIDIA container toolkit is present; otherwise
+# it runs on CPU (slower, still fine for short capture summaries). To save
+# credits the course uses THIS local model, not a hosted API.
+# =============================================================================
+services:
+  ollama:
+    image: ollama/ollama:0.5.4
+    container_name: ctf-ollama
+    restart: unless-stopped
+    ports:
+      - "${OLLAMA_BIND:-127.0.0.1:11434}:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    # Uncomment to use an NVIDIA GPU (needs nvidia-container-toolkit on the host):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+volumes:
+  ollama_models:

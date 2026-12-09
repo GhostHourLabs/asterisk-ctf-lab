@@ -1,0 +1,224 @@
+#cloud-config
+# Dumping / capture server for the Asterisk CTF lab.
+# Role: passively sniff the lab segment and record SIP/CTI signaling + SRTP
+# media to rotating pcaps, provide live SIP inspection, and offline media
+# extraction. Also hosts the headless baresip "victim" auto-caller (from the
+# target thread) so SRTP/DTLS-SRTP calls cross the hub and are capturable.
+# It performs NO attacks and holds NO decryption keys.
+hostname: dumper
+manage_etc_hosts: true
+
+users:
+  - name: ctf
+    gecos: CTF operator
+    groups: [sudo]
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: false
+    # Lab-only credential (ctf / ctf). CHANGE for anything beyond an isolated lab.
+    plain_text_passwd: ctf
+    shell: /bin/bash
+chpasswd:
+  expire: false
+ssh_pwauth: true
+
+package_update: true
+packages:
+  - tcpdump
+  - tshark
+  - sngrep
+  - python3
+  - python3-scapy
+  - sox
+  - git
+  - jq
+  - ngrep
+  - baresip
+
+write_files:
+  # ----- live + bulk capture daemon -------------------------------------
+  - path: /opt/ctf/capture.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # Capture everything on the lab interface into rotating pcaps.
+      # Flag stage: "traffic dump".  Output: /var/captures/lab-*.pcap
+      set -euo pipefail
+      IFACE="${IFACE:-lab0}"
+      OUT="${OUT:-/var/captures}"
+      SIZE_MB="${SIZE_MB:-50}"      # rotate every N MB
+      KEEP="${KEEP:-20}"           # keep last N files
+      mkdir -p "$OUT"
+      echo "[capture] iface=$IFACE out=$OUT (rotate ${SIZE_MB}MB, keep $KEEP)"
+      # -p no promisc-forcing off; we WANT promiscuous to sniff the hub.
+      exec tcpdump -i "$IFACE" -s 0 -U \
+        -w "$OUT/lab-%Y%m%d-%H%M%S.pcap" -G 0 -C "$SIZE_MB" -W "$KEEP" \
+        -Z root \
+        'udp or tcp port 5038 or tcp port 8088 or tcp port 8089'
+      # ^ UDP covers SIP(5060) + RTP/SRTP(high ports); 5038=AMI, 8088/8089=ARI/HTTP.
+
+  # ----- SIP / CTI signaling summary ------------------------------------
+  - path: /opt/ctf/sip-summary.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # Dissect SIP + any SDES crypto keys carried in SDP from a pcap.
+      # Flag stage: "CTI signaling analysis".
+      set -euo pipefail
+      PCAP="${1:?usage: sip-summary.sh <file.pcap>}"
+      echo "== SIP requests/responses =="
+      tshark -r "$PCAP" -Y sip -T fields \
+        -e frame.number -e ip.src -e ip.dst \
+        -e sip.Method -e sip.Status-Code -e sip.Call-ID 2>/dev/null
+      echo; echo "== SDP media (ports + crypto / SRTP keys) =="
+      tshark -r "$PCAP" -Y "sdp" -T fields \
+        -e sdp.media -e sdp.media.port \
+        -e sdp.mime.type -e sdp.sdp_attr 2>/dev/null | grep -i crypto || \
+        echo "(no a=crypto SDES lines seen; media may use DTLS-SRTP)"
+      echo; echo "== AMI (CTI) events, if captured in clear on 5038 =="
+      tshark -r "$PCAP" -d tcp.port==5038,http -Y "tcp.port==5038" \
+        -T fields -e frame.number -e ip.src -e ip.dst 2>/dev/null | head -n 40 || true
+
+  # ----- media extraction (RTP -> wav) ----------------------------------
+  - path: /opt/ctf/extract-media.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # Extract RTP streams from a pcap and decode to WAV.
+      # Works directly on CLEARTEXT RTP. For SRTP, first decrypt on the
+      # attacker box (srtp-decrypt.py) and feed the resulting cleartext pcap.
+      set -euo pipefail
+      PCAP="${1:?usage: extract-media.sh <file.pcap> [outdir]}"
+      OUTD="${2:-./media-out}"; mkdir -p "$OUTD"
+      echo "[extract] RTP streams in $PCAP:"
+      tshark -r "$PCAP" -q -z rtp,streams 2>/dev/null || true
+      # Dump each SSRC's payload as raw, then let sox interpret common codecs.
+      # Assumes PCMU (g711u) / PCMA (g711a); adjust -t for other codecs.
+      mapfile -t SSRCS < <(tshark -r "$PCAP" -Y rtp -T fields -e rtp.ssrc 2>/dev/null | sort -u | grep .)
+      i=0
+      for s in "${SSRCS[@]}"; do
+        raw="$OUTD/stream-$i.raw"
+        tshark -r "$PCAP" -Y "rtp.ssrc==$s" -T fields -e rtp.payload 2>/dev/null \
+          | tr -d '\n' | tr -d ':' | xxd -r -p > "$raw" || true
+        if [ -s "$raw" ]; then
+          sox -t ul -r 8000 -c 1 "$raw" "$OUTD/stream-$i.wav" 2>/dev/null \
+            && echo "  -> $OUTD/stream-$i.wav (assumed PCMU/8k)" \
+            || echo "  -> $raw (decode manually; unknown codec)"
+        fi
+        i=$((i+1))
+      done
+
+  # ----- systemd unit: start bulk capture at boot -----------------------
+  - path: /etc/systemd/system/ctf-capture.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=CTF lab packet capture
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      ExecStart=/opt/ctf/capture.sh
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+
+  # ----- victim auto-caller (mirrored from target/autocaller/) ----------
+  # SOURCE OF TRUTH: ctf-lab/target/autocaller/ (owned by the target thread).
+  # Keep these in sync if the target changes extensions/passwords/keying.
+  - path: /etc/ctf-baresip/accounts
+    permissions: '0644'
+    content: |
+      # baresip identities for the CTF victim auto-caller (runs on the DUMPER).
+      # One per SRTP keying path so both flag calls appear on the wire.
+      <sip:120@10.13.37.10>;auth_pass=120;mediaenc=srtp;regint=60;ptime=20
+      <sip:121@10.13.37.10>;auth_pass=voip2024;mediaenc=dtls_srtp;regint=60;ptime=20
+  - path: /etc/ctf-baresip/config
+    permissions: '0644'
+    content: |
+      # Headless baresip: null audio, SRTP + DTLS-SRTP modules loaded.
+      module			srtp.so
+      module			dtls_srtp.so
+      module			aufile.so
+      audio_player		null,
+      audio_source		null,
+      audio_alert		null,
+      sip_listen		0.0.0.0:5062
+      rtp_ports		16000-16100
+  - path: /opt/ctf/victim-call.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # Place SRTP "victim" calls to the target so the dumper can capture them.
+      # Runs ON the dumper (10.13.37.20): media must cross the hub to be sniffable.
+      # SDES: ext120 -> 700.  DTLS-SRTP: ext121 -> 701.  Arg: sdes|dtls|both.
+      set -euo pipefail
+      CONF_DIR="${BARESIP_CONF:-/etc/ctf-baresip}"
+      WHICH="${1:-both}"
+      CALL_SECS=25   # 700/701 play the flag twice then the dialplan hangs up
+      dial() {
+        echo "[victim-call] dialing $1@10.13.37.10"
+        baresip -f "$CONF_DIR" -e "/dial $1@10.13.37.10" >/tmp/victim-$1.log 2>&1 &
+        local p=$!; sleep "$CALL_SECS"; kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true
+      }
+      case "$WHICH" in
+        sdes) dial 700 ;;
+        dtls) dial 701 ;;
+        both) dial 700; sleep 3; dial 701 ;;
+        *) echo "usage: $0 [sdes|dtls|both]" >&2; exit 1 ;;
+      esac
+      echo "[victim-call] done"
+  - path: /etc/systemd/system/ctf-victim-call.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=CTF victim auto-caller (places SRTP/DTLS calls to the target)
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      Type=oneshot
+      ExecStart=/opt/ctf/victim-call.sh both
+  - path: /etc/systemd/system/ctf-victim-call.timer
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=Place CTF victim calls periodically
+      [Timer]
+      OnBootSec=90s
+      OnUnitActiveSec=5min
+      [Install]
+      WantedBy=timers.target
+
+  # ----- provisioning self-test (parsed by lab.sh verify) ---------------
+  - path: /opt/ctf/selftest.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # Prints a machine-readable line to the serial console so the orchestrator
+      # can confirm the dependencies landed. Non-fatal.
+      ok=1
+      for c in tcpdump tshark sngrep sox baresip python3 ngrep; do
+        if command -v "$c" >/dev/null 2>&1; then s=ok; else s=MISSING; ok=0; fi
+        printf 'dumper-dep %s=%s\n' "$c" "$s"
+      done
+      python3 -c 'import scapy' 2>/dev/null && echo 'dumper-dep scapy=ok' || { echo 'dumper-dep scapy=MISSING'; ok=0; }
+      [ "$ok" = 1 ] && echo 'CTF-SELFTEST dumper RESULT=OK' || echo 'CTF-SELFTEST dumper RESULT=FAIL'
+
+runcmd:
+  - [ mkdir, -p, /var/captures ]
+  # Enable but DO NOT auto-start capture, so the operator controls when a
+  # flag-stage recording begins:  sudo systemctl start ctf-capture
+  - [ systemctl, daemon-reload ]
+  - [ systemctl, enable, ctf-capture.service ]
+  # Victim calls recur every 5 min (and ~90s after boot). Run one now with:
+  #   /opt/ctf/victim-call.sh both
+  - [ systemctl, enable, ctf-victim-call.timer ]
+  - [ bash, /opt/ctf/selftest.sh ]
+  - [ bash, -lc, "echo 'Dumper ready. Capture: sudo systemctl start ctf-capture | Call now: /opt/ctf/victim-call.sh both' > /etc/motd" ]
+
+final_message: "Dumper provisioned. Tools in /opt/ctf. Captures in /var/captures. Victim caller on a 5-min timer."
+
+# Self-terminate the PROVISION boot so the orchestrator knows setup is done.
+# cloud-init runs once per instance-id, so lab-mode reboots do NOT power off.
+power_state:
+  mode: poweroff
+  timeout: 600
+  condition: true

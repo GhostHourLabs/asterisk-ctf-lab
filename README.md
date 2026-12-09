@@ -1,0 +1,56 @@
+# Asterisk CTF — target, capture & attacker sandboxes
+
+Provisioning for all three QEMU VMs in the Asterisk PBX capture-the-flag lab:
+the exploitable Asterisk CTI/SIP **target**, the **dumping server** (traffic
+capture + signaling/media analysis), and the **attacker box** (SIP enumeration,
+SRTP decryption, RTP/SRTP replay).
+
+**Authorized educational lab only.** Everything runs on one isolated virtual
+network with no route off the QEMU host during exercises.
+
+## Layout
+```
+lab.sh     one-command orchestrator (deps/fetch/validate/provision/up/verify/...)
+common/    shared bash lib, base-image fetch, host preflight, static validator
+target/    cloud-init + run-target.sh  (vulnerable Asterisk; FLAGS.md answer key)
+dumper/    cloud-init + run-dumper.sh  (capture, sip-summary, extract, victim caller)
+attacker/  cloud-init + run-attacker.sh (sip-enum, srtp-crack, mitm/, rtp-replay,
+           local models: transcribe.sh / analyst.sh)
+ctfd/      scoring & hint platform (Docker Compose): point-costing hints,
+           decaying scores, flag rotation, anti-hint-farming, local-model helper
+docs/      TOPOLOGY, FLAGS, RUNBOOK, TESTING, HINTS
+```
+
+## Scoreboard
+The VMs are the lab; `ctfd/` is the scoreboard students submit to. It runs on
+the host (Docker), not on the isolated hub. Self-registration is disabled
+(instructor-provisioned accounts) to stop hint-farming. See `ctfd/README.md`:
+```bash
+cd ctfd && cp .env.example .env   # set secrets
+./run-ctfd.sh up                  # start + load challenges/flags/hints
+./run-ctfd.sh users roster.csv    # create student accounts
+```
+
+## Host requirements
+Linux QEMU host. `./lab.sh deps` installs them on Debian/Ubuntu
+(`qemu-system-x86`, `qemu-utils`, `cloud-image-utils`, `socat`, `curl`). KVM
+(`/dev/kvm`) is used if present; otherwise it falls back to slow TCG.
+
+## Quickstart (zero to lab)
+```bash
+cd ctf-lab
+./lab.sh all        # deps -> fetch -> validate -> provision -> verify
+./lab.sh up         # boot all three in sandboxed lab mode
+./lab.sh status
+```
+See `docs/RUNBOOK.md` for details, `docs/FLAGS.md` for the stage-by-stage run,
+`docs/TESTING.md` for how it self-verifies. (The individual `run-<vm>.sh
+provision|lab` scripts still work for driving one VM by hand with a live console.)
+
+## Conventions (see docs/TOPOLOGY.md)
+Isolated hub net `10.13.37.0/24`; target `.10`, dumper `.20`, attacker `.30`.
+SIP/5060 cleartext, CTI = AMI (5038) + ARI (8088), PCMU audio. SRTP is keyed
+**both** ways, and per Kimi every realistic attack path is a valid solve:
+**SDES** (ext 120 — key in signaling, easy flag) and **DTLS-SRTP** (ext 121 —
+no key leak; cracked by an active on-path MITM that abuses the unauthenticated
+cleartext SIP, harder flag, higher points).

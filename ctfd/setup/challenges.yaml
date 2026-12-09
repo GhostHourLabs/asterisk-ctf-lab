@@ -1,0 +1,159 @@
+# =============================================================================
+# Authoritative challenge / flag / hint definitions for the Asterisk PBX CTF.
+#
+# This is the single source of truth loaded into CTFd by setup/load.py.
+#   - Flag VALUES mirror target/FLAGS.md (the planted answer key). Keep in sync
+#     with the target VM build, or use gen_flags.py to rotate both from one seed.
+#   - Hint ladders mirror target/HINTS.md (least -> most revealing). Each hint
+#     has a point COST and a prerequisite on the previous hint, so a student
+#     must spend the cheaper hints before the revealing ones.
+#   - type: dynamic => decaying score (worth less as more teams solve / later).
+#
+# Anti-abuse lives in `config` below: self-registration is DISABLED. A student
+# cannot burn hints then re-register for a clean score because they cannot mint
+# a new identity — instructors provision accounts (setup/provision_users.py).
+# =============================================================================
+
+ctf:
+  name: "Asterisk PBX CTF"
+  description: >
+    Red-team VoIP capture-the-flag against a deliberately vulnerable Asterisk
+    PBX. Recon the SIP service, read the CTI (AMI/ARI) signaling, crack SRTP by
+    two paths (easy SDES, hard DTLS-SRTP MITM), and replay a signed message.
+    Authorized educational lab only.
+
+# ---- Platform config: the anti-hint-farming controls (primary = no reg) -----
+config:
+  # No self-service accounts. Instructors pre-create every account, so hint
+  # penalties stick to the real person and a "fresh account" dodge is impossible.
+  registration_visibility: private
+  # Challenges, scoreboard and accounts only visible once logged in.
+  challenge_visibility: private
+  account_visibility: private
+  score_visibility: private
+  # Hints are never free — unlocking always costs, even for admins' preview.
+  hints_free_public_access: false
+  # Teams off by default (per-user scoring = per-person penalty accounting).
+  user_mode: users
+  # Dynamic/decaying scoring is per-challenge below (type: dynamic).
+
+# ---- Challenges -------------------------------------------------------------
+# value/initial = full award; minimum = floor after decay; decay = #solves after
+# which the value starts dropping (CTFd "logarithmic" dynamic scoring).
+challenges:
+  - slug: recon
+    name: "Stage 1 — Recon"
+    category: "1. Recon"
+    type: dynamic
+    initial: 10
+    minimum: 5
+    decay: 15
+    description: |
+      The PBX at **10.13.37.10** answers SIP on UDP/5060 in the clear.
+      Fingerprint the service and read what it tells you about itself.
+      The flag is leaked in a SIP response header.
+
+      Tools on the attacker box: `nmap --script sip-methods`, `svmap`, `sngrep`.
+    flag: "FLAG{r3c0n_s1p_ua_b4nn3r}"
+    # ~20% of 10 per hint -> 2 each
+    hints:
+      - content: "The PBX answers SIP on UDP/5060. What does it tell you about itself in *every* response? (think headers)"
+        cost: 2
+      - content: "Send an `OPTIONS` and read the `User-Agent` (sngrep, or `nmap --script sip-methods`)."
+        cost: 2
+
+  - slug: cti
+    name: "Stage 2 — CTI signaling (AMI)"
+    category: "2. CTI signaling"
+    type: dynamic
+    initial: 20
+    minimum: 8
+    decay: 15
+    description: |
+      Asterisk exposes a computer-telephony management interface in the clear.
+      Get onto it (or sniff it from the dumper) and watch the events — a beacon
+      carries the flag.
+    flag: "FLAG{cti_4mi_us3r3v3nt}"
+    # ~20% of 20 per hint -> 4 each
+    hints:
+      - content: "There's a second management service on a well-known Asterisk TCP port."
+        cost: 4
+      - content: "It's AMI on 5038, cleartext. Default FreePBX-style creds get you in; then watch the events."
+        cost: 4
+      - content: "Log in as `admin` (secret `amp111`), wait <=60s for the recurring `UserEvent`."
+        cost: 4
+
+  - slug: srtp_sdes
+    name: "Stage 3 — SRTP via SDES (easy)"
+    category: "3. SRTP cracking"
+    type: dynamic
+    initial: 30
+    minimum: 12
+    decay: 12
+    description: |
+      A "secure" call is placed to extension **700**. It's SRTP — but the keying
+      was done with SDES. Capture the call (dumper), recover the key, decrypt the
+      media, and listen: the flag is spoken in the audio.
+
+      Tools: `sip-summary.sh`, `srtp-crack.sh`, `extract-media.sh`.
+    flag: "FLAG{srtp_sd3s_k3y_1n_sdp}"
+    # ~25% of 30 per hint -> ~7 each
+    hints:
+      - content: "The 'secure' call to 700 is encrypted — but how was the key exchanged?"
+        cost: 7
+      - content: "SDES puts the SRTP master key in the SIP/SDP in the clear. Find the `a=crypto` line in your capture."
+        cost: 7
+      - content: "Feed that inline key to `srtp-crack.sh`, then `extract-media.sh` the result and listen."
+        cost: 8
+
+  - slug: srtp_dtls
+    name: "Stage 4 — SRTP via DTLS-SRTP (hard)"
+    category: "3. SRTP cracking"
+    type: dynamic
+    initial: 50
+    minimum: 25
+    decay: 10
+    description: |
+      A second secure call goes to extension **701** — this one is DTLS-SRTP, so
+      the key is negotiated inside the handshake with forward secrecy. Passive
+      sniffing and brute force will NOT work. There is **no planted key leak**:
+      you must attack it like a real adversary. Any realistic path counts.
+
+      Tools: `sngrep`, ARP-spoof (arpspoof/ettercap/scapy), the DTLS-MITM proxy,
+      `hashcat -m 11400` (SIP-auth pivot). See HINTS.md ladder.
+    flag: "FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}"
+    # keep it hard: ~15% of 50 per hint -> ~7-8 each
+    hints:
+      - content: "The 701 call is DTLS-SRTP: the key is inside the handshake (ECDHE/forward secrecy), so passive sniffing and brute force are out. Attack the trust, not the crypto."
+        cost: 7
+      - content: "The DTLS `a=fingerprint` rides in the **cleartext SIP/SDP** with no integrity protection. Whoever controls what each party sees in that SDP controls which certificate is trusted."
+        cost: 7
+      - content: "Get on the path — ARP-spoof both legs on the hub (arpspoof/ettercap/scapy)."
+        cost: 8
+      - content: "Rewrite each side's `a=fingerprint` to your own cert and run a DTLS-SRTP MITM proxy; you then hold both legs' SRTP keys -> decrypt -> the flag is spoken."
+        cost: 8
+      - content: "Alternative (pivot): crack ext 121's password (hashcat `-m 11400` on the captured SIP digest), register as a second contact, and just dial 701 over your own DTLS leg."
+        cost: 8
+
+  - slug: replay
+    name: "Stage 5 — Message replay (bonus)"
+    category: "4. Replay"
+    type: dynamic
+    initial: 20
+    minimum: 8
+    decay: 15
+    description: |
+      One SIP method on this PBX triggers a response when its body is a magic
+      word. There is no nonce/timestamp binding, so a captured request can be
+      replayed. Do it, and read the reply.
+
+      Tools: `sngrep`/capture, `sipexer`, `rtp-replay.py`.
+    flag: "FLAG{r3pl4y3d_s1p_m3ss4g3}"
+    # ~25% of 20 per hint -> 5 each
+    hints:
+      - content: "One SIP method here triggers a response when its body is a magic word."
+        cost: 5
+      - content: "It's a SIP `MESSAGE` with body `UNLOCK`. Capture a legit one..."
+        cost: 5
+      - content: "...and replay it from the attacker — there's no nonce/timestamp binding."
+        cost: 5

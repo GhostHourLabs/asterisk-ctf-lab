@@ -1,0 +1,11 @@
+# baresip "config" for the headless CTF victim auto-caller.
+# Null audio: no sound card needed. The FLAG audio travels Asterisk -> baresip
+# (over SRTP), which is what students capture and decrypt.
+module			srtp.so
+module			dtls_srtp.so
+module			aufile.so
+audio_player		null,
+audio_source		null,
+audio_alert		null,
+sip_listen		0.0.0.0:5062
+rtp_ports		16000-16100

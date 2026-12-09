@@ -1,0 +1,75 @@
+# =============================================================================
+# CTFd scoring platform for the Asterisk PBX CTF.
+#
+# Runs ON THE QEMU HOST (not on the isolated lab hub). Students solve on the
+# lab VMs, then submit flags to this scoreboard from their browser.
+#
+#   cd ctfd && cp .env.example .env   # then edit secrets
+#   ./run-ctfd.sh up                  # start + load challenges + config
+#
+# Pinned image tags so a rebuild months later is reproducible.
+# =============================================================================
+services:
+  ctfd:
+    image: ctfd/ctfd:3.7.5
+    restart: unless-stopped
+    ports:
+      # Bind to localhost by default; put a reverse proxy / the host LAN IP in
+      # .env (CTFD_BIND) to expose it to the classroom.
+      - "${CTFD_BIND:-127.0.0.1:8000}:8000"
+    environment:
+      - UPLOAD_FOLDER=/var/uploads
+      - DATABASE_URL=mysql+pymysql://ctfd:${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}@db/ctfd
+      - REDIS_URL=redis://cache:6379
+      - WORKERS=2
+      - LOG_FOLDER=/var/log/CTFd
+      - ACCESS_LOG=-
+      - ERROR_LOG=-
+      - REVERSE_PROXY=true
+      # Hard off-switch for self-registration, independent of the DB config
+      # (defence in depth for the anti-hint-farming control).
+      - REGISTRATION_VISIBILITY=private
+      - SECRET_KEY=${CTFD_SECRET_KEY:?set CTFD_SECRET_KEY in .env}
+    volumes:
+      - ctfd_uploads:/var/uploads
+      - ctfd_logs:/var/log/CTFd
+    depends_on:
+      - db
+      - cache
+    networks:
+      - ctfd_internal
+      - ctfd_frontend
+
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      - MARIADB_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      - MARIADB_USER=ctfd
+      - MARIADB_PASSWORD=${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      - MARIADB_DATABASE=ctfd
+    volumes:
+      - ctfd_db:/var/lib/mysql
+    command: [mysqld, --character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci, --wait_timeout=28800, --log-warnings=0]
+    networks:
+      - ctfd_internal
+
+  cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - ctfd_redis:/data
+    networks:
+      - ctfd_internal
+
+volumes:
+  ctfd_uploads:
+  ctfd_logs:
+  ctfd_db:
+  ctfd_redis:
+
+networks:
+  # db + redis are reachable only by ctfd, never exposed.
+  ctfd_internal:
+    internal: true
+  ctfd_frontend:

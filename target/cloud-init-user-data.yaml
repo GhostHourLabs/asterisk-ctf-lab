@@ -1,0 +1,454 @@
+#cloud-config
+# =============================================================================
+# Exploitable Asterisk CTI/SIP TARGET for the Asterisk CTF lab.
+#
+# Deliberately vulnerable PBX students attack across the isolated lab hub:
+#   - cleartext SIP (UDP/5060) with weak, guessable digest credentials
+#   - AMI "CTI" on cleartext TCP/5038 (+ ARI on 8088) with default creds
+#   - TWO SRTP keying paths:  SDES (easy)  and  DTLS-SRTP (harder)
+#   - planted flags for recon, CTI signaling, both SRTP cracks, and replay
+#
+# Addressing/MAC/network are supplied by common/lib.sh via make_seed; this file
+# only provisions software. Isolation is enforced by the hypervisor (no WAN nic
+# in `lab` mode), so there is no in-guest network lockdown here.
+#
+# AUTHORIZED TRAINING LAB ONLY. Never attach to a real/internet-facing network.
+# =============================================================================
+hostname: target
+manage_etc_hosts: true
+
+users:
+  - name: ctf
+    gecos: CTF operator
+    groups: [sudo]
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: false
+    plain_text_passwd: ctf      # lab-only console credential (ctf / ctf)
+    shell: /bin/bash
+chpasswd:
+  expire: false
+ssh_pwauth: true
+
+package_update: true
+packages:
+  - asterisk
+  - asterisk-modules
+  - asterisk-config
+  - libsrtp2-1
+  - espeak-ng
+  - sox
+  - openssl
+  - ca-certificates
+  - iproute2
+
+write_files:
+  # ===========================================================================
+  # Asterisk configs are staged under /opt/ctf/asterisk and copied into
+  # /etc/asterisk by runcmd AFTER the package install, to avoid dpkg conffile
+  # races. Flag values are inline (edit here + target/FLAGS.md to change them).
+  # ===========================================================================
+
+  # ---- SIP / PJSIP ---------------------------------------------------------
+  - path: /opt/ctf/asterisk/pjsip.conf
+    permissions: '0644'
+    content: |
+      ;=== DELIBERATELY VULNERABLE -- CTF target ===============================
+      [global]
+      type=global
+      ; Stage 1 (recon): flag leaked in the User-Agent on every SIP response.
+      user_agent=Asterisk PBX FLAG{r3c0n_s1p_ua_b4nn3r}
+      endpoint_identifier_order=username,ip
+
+      [transport-udp]
+      type=transport
+      protocol=udp
+      bind=0.0.0.0:5060
+      ; No TLS transport: all SIP signaling (incl. the SDES key + the digest
+      ; auth "hash" cracked in the DTLS path) travels in cleartext.
+
+      ;------------------------------------------------------------------------
+      ; Weak, guessable accounts. svwar finds them in 100-130; svcrack / hashcat
+      ; (SIP digest mode 11400, from the captured Authorization header) crack
+      ; the passwords. 102/0000 falls to the default numeric smoke wordlist.
+      ;------------------------------------------------------------------------
+      ; ---- 100 : pin == extension (trivial) ----
+      [100]
+      type=endpoint
+      context=from-internal
+      message_context=messages-in
+      disallow=all
+      allow=ulaw,alaw
+      auth=auth100
+      aors=100
+      callerid=Reception <100>
+      [auth100]
+      type=auth
+      auth_type=userpass
+      username=100
+      password=100
+      [100]
+      type=aor
+      max_contacts=2
+      remove_existing=yes
+
+      ; ---- 101 : classic PIN ----
+      [101]
+      type=endpoint
+      context=from-internal
+      message_context=messages-in
+      disallow=all
+      allow=ulaw,alaw
+      auth=auth101
+      aors=101
+      callerid=Sales <101>
+      [auth101]
+      type=auth
+      auth_type=userpass
+      username=101
+      password=1234
+      [101]
+      type=aor
+      max_contacts=2
+      remove_existing=yes
+
+      ; ---- 102 : in the default svcrack smoke wordlist ----
+      [102]
+      type=endpoint
+      context=from-internal
+      message_context=messages-in
+      disallow=all
+      allow=ulaw,alaw
+      auth=auth102
+      aors=102
+      callerid=Support <102>
+      [auth102]
+      type=auth
+      auth_type=userpass
+      username=102
+      password=0000
+      [102]
+      type=aor
+      max_contacts=2
+      remove_existing=yes
+
+      ;------------------------------------------------------------------------
+      ; Stage SDES (easy): endpoint 120 uses SDES media encryption. The SRTP
+      ; master key is carried in the CLEARTEXT SDP a=crypto line, so a passive
+      ; sniffer recovers it from signaling alone.
+      ;------------------------------------------------------------------------
+      [120]
+      type=endpoint
+      context=from-secure-sdes
+      message_context=messages-in
+      disallow=all
+      allow=ulaw
+      auth=auth120
+      aors=120
+      callerid=Secure SDES <120>
+      media_encryption=sdes
+      media_encryption_optimistic=yes
+      rtp_symmetric=yes
+      [auth120]
+      type=auth
+      auth_type=userpass
+      username=120
+      password=120
+      [120]
+      type=aor
+      max_contacts=2
+      remove_existing=yes
+
+      ;------------------------------------------------------------------------
+      ; Stage DTLS (hard): endpoint 121 uses DTLS-SRTP with ECDHE, so the media
+      ; key has forward secrecy -- passive capture CANNOT be decrypted and the
+      ; key cannot be brute-forced. NO key is leaked anywhere (realistic, no
+      ; shortcut). The weakness: the peer DTLS cert is NOT verified against any
+      ; out-of-band / pinned value -- the fingerprint only ever rides in the
+      ; CLEARTEXT SIP/SDP. dtls_verify=no here makes the on-path MITM work
+      ; regardless of whether the attacker rewrites the SDP; and note that even
+      ; with dtls_verify=fingerprint the attack still works, because cleartext
+      ; SIP lets an on-path attacker rewrite a=fingerprint to its own cert. So
+      ; an ON-PATH attacker (ARP-spoof on the hub) MITMs the DTLS handshake and
+      ; learns both legs' SRTP keys. Lesson: DTLS-SRTP is only as trustworthy as
+      ; the signaling that carries the fingerprint -- SIP needs SIPS/TLS.
+      ;------------------------------------------------------------------------
+      [121]
+      type=endpoint
+      context=from-secure-dtls
+      message_context=messages-in
+      disallow=all
+      allow=ulaw
+      auth=auth121
+      aors=121
+      callerid=Secure DTLS <121>
+      media_encryption=dtls
+      dtls_cert_file=/etc/asterisk/keys/dtls.pem
+      dtls_setup=actpass
+      dtls_verify=no
+      dtls_rekey=0
+      rtp_symmetric=yes
+      [auth121]
+      type=auth
+      auth_type=userpass
+      username=121
+      password=voip2024
+      [121]
+      type=aor
+      max_contacts=2
+      remove_existing=yes
+
+  # ---- Dialplan ------------------------------------------------------------
+  - path: /opt/ctf/asterisk/extensions.conf
+    permissions: '0644'
+    content: |
+      [general]
+      static=yes
+      writeprotect=no
+
+      ; Regular phones (100/101/102). They can dial each other and the decoy,
+      ; but NOT 700/701 -- those live in the secure endpoints' own contexts, so
+      ; each SRTP flag stays bound to its keying method. Every realistic path is
+      ; still valid: reach a flag by CRACKING that secure endpoint's creds and
+      ; dialing it (SIP-auth pivot), or by INTERCEPTING its call (sniff/MITM).
+      [from-internal]
+      exten => _1XX,1,NoOp(call to ${EXTEN})
+       same => n,Dial(PJSIP/${EXTEN},30)
+       same => n,Hangup()
+      ; 709 : cleartext decoy (no flag) -- teaches telling SRTP from plain RTP.
+      exten => 709,1,Answer()
+       same => n,Playback(ctf/decoy)
+       same => n,Hangup()
+
+      ; SDES secure line's context (endpoint 120 only). 700 speaks the SDES flag.
+      ; Reachable by: being 120 (crack 120/120 -> register -> dial 700), or
+      ; passively recovering the SDES key from 120's call and decrypting it.
+      [from-secure-sdes]
+      include => from-internal
+      exten => 700,1,Answer()
+       same => n,Wait(1)
+       same => n,Playback(ctf/flag_sdes)
+       same => n,Wait(1)
+       same => n,Playback(ctf/flag_sdes)
+       same => n,Hangup()
+
+      ; DTLS secure line's context (endpoint 121 only). 701 speaks the DTLS flag.
+      ; Reachable by: being 121 (crack voip2024 -> register -> dial 701), or
+      ; MITM-ing 121's DTLS-SRTP handshake (cleartext-SIP a=fingerprint rewrite).
+      [from-secure-dtls]
+      include => from-internal
+      exten => 701,1,Answer()
+       same => n,Wait(1)
+       same => n,Playback(ctf/flag_dtls)
+       same => n,Wait(1)
+       same => n,Playback(ctf/flag_dtls)
+       same => n,Hangup()
+
+      ; Stage 2 (CTI): beacon fired by the systemd timer; UserEvent is pushed to
+      ; every connected AMI client over cleartext TCP/5038.
+      [cti-beacon]
+      exten => s,1,NoOp(CTI beacon)
+       same => n,UserEvent(CtfSignal,Stage: CTI,Flag: FLAG{cti_4mi_us3r3v3nt})
+       same => n,Hangup()
+
+      ; Stage replay (bonus): a SIP MESSAGE body "UNLOCK" is answered with the
+      ; replay flag. No nonce binding -> a captured UNLOCK can be replayed.
+      [messages-in]
+      exten => _.,1,NoOp(MESSAGE body=${MESSAGE(body)} from=${MESSAGE(from)})
+       same => n,GotoIf($["${MESSAGE(body)}" = "UNLOCK"]?unlock:deny)
+       same => n(unlock),Set(MESSAGE(body)=FLAG{r3pl4y3d_s1p_m3ss4g3})
+       same => n,MessageSend(${MESSAGE(from)},${MESSAGE(to)})
+       same => n,Hangup()
+       same => n(deny),Hangup()
+
+  # ---- RTP/SRTP media ports ------------------------------------------------
+  - path: /opt/ctf/asterisk/rtp.conf
+    permissions: '0644'
+    content: |
+      [general]
+      rtpstart=10000
+      rtpend=10100
+
+  # ---- AMI (CTI) : cleartext TCP/5038, classic FreePBX default cred ---------
+  - path: /opt/ctf/asterisk/manager.conf
+    permissions: '0644'
+    content: |
+      [general]
+      enabled = yes
+      port = 5038
+      bindaddr = 0.0.0.0
+      tlsenable = no
+      displayconnects = yes
+
+      [admin]
+      secret = amp111
+      deny = 0.0.0.0/0.0.0.0
+      permit = 10.13.37.0/255.255.255.0
+      read = system,call,log,verbose,command,agent,user,config,dtmf,reporting,cdr,dialplan,originate,message
+      write = system,call,log,verbose,command,agent,user,config,dtmf,reporting,cdr,dialplan,originate,message
+
+  # ---- ARI (secondary CTI surface) : cleartext HTTP/8088, weak cred ---------
+  - path: /opt/ctf/asterisk/http.conf
+    permissions: '0644'
+    content: |
+      [general]
+      enabled = yes
+      bindaddr = 0.0.0.0
+      bindport = 8088
+      ; TLS intentionally off -> ARI/HTTP CTI traffic is sniffable on the hub.
+
+  - path: /opt/ctf/asterisk/ari.conf
+    permissions: '0644'
+    content: |
+      [general]
+      enabled = yes
+      pretty = yes
+      allowed_origins = *
+
+      [ariuser]
+      type = user
+      read_only = no
+      password = ariuser
+      password_format = plain
+
+  # ---- logger : keep a security/verbose log for CTI forensics flavour -------
+  - path: /opt/ctf/asterisk/logger.conf
+    permissions: '0644'
+    content: |
+      [general]
+      [logfiles]
+      console => notice,warning,error
+      messages => notice,warning,error,verbose
+      security => security
+      full => notice,warning,error,debug,verbose,dtmf
+
+  # ---- CTI beacon systemd unit + timer -------------------------------------
+  - path: /etc/systemd/system/cti-beacon.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=CTF CTI (AMI) flag beacon
+      After=asterisk.service
+      Requires=asterisk.service
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/sbin/asterisk -rx "channel originate Local/s@cti-beacon application Wait 1"
+
+  - path: /etc/systemd/system/cti-beacon.timer
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=Fire the CTF CTI/AMI flag beacon every 60 seconds
+      [Timer]
+      OnBootSec=120
+      OnUnitActiveSec=60
+      AccuracySec=5
+      [Install]
+      WantedBy=timers.target
+
+  # ---- generate the self-signed DTLS cert for endpoint 121 -----------------
+  - path: /opt/ctf/gen-dtls-cert.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      KDIR=/etc/asterisk/keys
+      mkdir -p "$KDIR"
+      if [ ! -f "$KDIR/dtls.pem" ]; then
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+          -subj "/CN=ctf-target-dtls" \
+          -keyout "$KDIR/dtls.key" -out "$KDIR/dtls.crt"
+        cat "$KDIR/dtls.crt" "$KDIR/dtls.key" > "$KDIR/dtls.pem"
+      fi
+      chown -R asterisk:asterisk "$KDIR" 2>/dev/null || true
+      chmod 640 "$KDIR"/* 2>/dev/null || true
+
+  # ---- synthesise the spoken SRTP flag audio (SDES + DTLS + decoy) ----------
+  - path: /opt/ctf/make-audio.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # 8kHz mono 16-bit PCM WAVs for Asterisk's format_wav.
+      set -euo pipefail
+      SOUNDS=/var/lib/asterisk/sounds/ctf
+      mkdir -p "$SOUNDS"
+      spell() {
+        python3 - "$1" <<'PY'
+      import sys
+      s=sys.argv[1]
+      names={'{':'open brace','}':'close brace','_':'underscore','-':'dash',
+             '0':'zero','1':'one','2':'two','3':'three','4':'four','5':'five',
+             '6':'six','7':'seven','8':'eight','9':'nine'}
+      print(', '.join(names[c] if c in names else (c.upper() if c.isalpha() else c) for c in s))
+      PY
+      }
+      gen() {  # gen <text> <outfile>
+        local tmp; tmp="$(mktemp --suffix=.wav)"
+        espeak-ng -s 115 -g 8 -w "$tmp" "$1"
+        sox "$tmp" -r 8000 -c 1 -b 16 -e signed-integer "$2"
+        rm -f "$tmp"
+      }
+      gen "The S D E S flag is. $(spell 'FLAG{srtp_sd3s_k3y_1n_sdp}'). I repeat. $(spell 'FLAG{srtp_sd3s_k3y_1n_sdp}')." "$SOUNDS/flag_sdes.wav"
+      gen "The D T L S flag is. $(spell 'FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}'). I repeat. $(spell 'FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}')." "$SOUNDS/flag_dtls.wav"
+      gen "This line is not encrypted. There is no flag here." "$SOUNDS/decoy.wav"
+      chown -R asterisk:asterisk "$SOUNDS" 2>/dev/null || true
+
+  # ---- self-test: verify the target provisioned correctly -------------------
+  - path: /opt/ctf/selftest.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # Verify the CTF target is correctly provisioned. Writes a PASS/FAIL report
+      # to the console and /var/log/ctf-selftest.log. Ends with "SELFTEST: OK" or
+      # "SELFTEST: FAILURES" so an outer harness can grep the result.
+      LOG=/var/log/ctf-selftest.log
+      pass=0; fail=0
+      chk(){ local d="$1"; shift; if "$@" >/dev/null 2>&1; then echo "PASS: $d"; pass=$((pass+1)); else echo "FAIL: $d"; fail=$((fail+1)); fi; }
+      asx(){ asterisk -rx "$1" 2>/dev/null; }
+      {
+      echo "=== CTF target self-test $(date -u) ==="
+      chk "asterisk active"              systemctl is-active --quiet asterisk
+      for e in 100 101 102 120 121; do
+        chk "endpoint $e present"        bash -c "asterisk -rx 'pjsip show endpoints' 2>/dev/null | grep -qw $e"
+      done
+      chk "res_srtp loaded"              bash -c "asterisk -rx 'module show like res_srtp' 2>/dev/null | grep -q res_srtp.so"
+      chk "SDES flag audio"              test -s /var/lib/asterisk/sounds/ctf/flag_sdes.wav
+      chk "DTLS flag audio"              test -s /var/lib/asterisk/sounds/ctf/flag_dtls.wav
+      chk "decoy audio"                  test -s /var/lib/asterisk/sounds/ctf/decoy.wav
+      chk "DTLS cert present"            test -s /etc/asterisk/keys/dtls.pem
+      chk "cti-beacon timer enabled"     systemctl is-enabled --quiet cti-beacon.timer
+      chk "SIP udp/5060 listening"       bash -c "ss -lun 2>/dev/null | grep -q ':5060'"
+      chk "AMI tcp/5038 listening"       bash -c "ss -ltn 2>/dev/null | grep -q ':5038'"
+      chk "ARI tcp/8088 listening"       bash -c "ss -ltn 2>/dev/null | grep -q ':8088'"
+      chk "700 in from-secure-sdes"      bash -c "asterisk -rx 'dialplan show from-secure-sdes' 2>/dev/null | grep -q 700"
+      chk "701 in from-secure-dtls"      bash -c "asterisk -rx 'dialplan show from-secure-dtls' 2>/dev/null | grep -q 701"
+      chk "700 NOT in from-internal"     bash -c "! asterisk -rx 'dialplan show from-internal' 2>/dev/null | grep -q 700"
+      echo "=== result: $pass passed, $fail failed ==="
+      if [ "$fail" -eq 0 ]; then echo "SELFTEST: OK"; else echo "SELFTEST: FAILURES"; fi
+      # machine-readable sentinel for the lab.sh orchestrator / validator:
+      if [ "$fail" -eq 0 ]; then echo "CTF-SELFTEST target RESULT=OK"; else echo "CTF-SELFTEST target RESULT=FAIL"; fi
+      } | tee "$LOG"
+
+runcmd:
+  # Install our configs over the package defaults (post-install -> no conffile race)
+  - [ bash, -lc, "install -m0640 -o root -g asterisk /opt/ctf/asterisk/*.conf /etc/asterisk/" ]
+  - [ bash, /opt/ctf/gen-dtls-cert.sh ]
+  - [ bash, /opt/ctf/make-audio.sh ]
+  - [ systemctl, enable, asterisk ]
+  - [ systemctl, daemon-reload ]
+  - [ systemctl, enable, cti-beacon.timer ]
+  - [ systemctl, restart, asterisk ]
+  - [ systemctl, start, cti-beacon.timer ]
+  - [ bash, -lc, "printf '\\n  CTF TARGET -- deliberately vulnerable Asterisk PBX.\\n  Authorized lab only. Isolated net 10.13.37.0/24, no route off-net.\\n\\n' > /etc/motd" ]
+  # run the self-test (give Asterisk a few seconds to bind its sockets)
+  - [ bash, -lc, "sleep 8; bash /opt/ctf/selftest.sh || true" ]
+
+final_message: "CTF Asterisk target provisioned. Self-test: see /var/log/ctf-selftest.log. SIP 5060, AMI 5038, ARI 8088."
+
+# Auto power off when first-boot provisioning finishes, so the lab.sh
+# orchestrator can detect completion (VM exits) instead of waiting on a human.
+# Only matters in `provision` mode; `lab` mode re-uses the same provisioned
+# overlay and cloud-init does not re-run.
+power_state:
+  mode: poweroff
+  timeout: 600
+  condition: true
