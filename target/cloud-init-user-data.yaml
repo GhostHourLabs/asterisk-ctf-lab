@@ -182,6 +182,11 @@ write_files:
       aors=121
       callerid=Secure DTLS <121>
       media_encryption=dtls
+      ; baresip's dtls_srtp offers the AVPF profile (UDP/TLS/RTP/SAVPF). Without
+      ; use_avpf=yes Asterisk only speaks plain SAVP, so stream negotiation fails
+      ; ("Couldn't negotiate stream ... (nothing)") and the call 488s before the
+      ; DTLS handshake. use_avpf=yes lets Asterisk answer SAVPF and complete it.
+      use_avpf=yes
       dtls_cert_file=/etc/asterisk/keys/dtls.pem
       dtls_setup=actpass
       dtls_verify=no
