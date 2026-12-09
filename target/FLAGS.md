@@ -44,7 +44,7 @@ cert is **not verified out-of-band** (`dtls_verify=no`), and in any case the
 `a=fingerprint` only ever rides in the **cleartext SIP/SDP** with no integrity
 protection — so an on-path attacker controls which cert is trusted.
 
-**All realistic paths to this flag are valid solves** (per Kimi). Any of:
+**All realistic paths to this flag are valid solves** (per GhostHourSec). Any of:
 - **Active MITM.** ARP-spoof onto the path on the hub, rewrite the SDP
   `a=fingerprint` to the attacker's cert, terminate/relay DTLS on both legs, and
   recover both SRTP keys → decrypt the call to 701.

@@ -61,7 +61,7 @@ provision|lab` scripts still work for driving one VM by hand with a live console
 ## Conventions (see docs/TOPOLOGY.md)
 Isolated hub net `10.13.37.0/24`; target `.10`, dumper `.20`, attacker `.30`.
 SIP/5060 cleartext, CTI = AMI (5038) + ARI (8088), PCMU audio. SRTP is keyed
-**both** ways, and per Kimi every realistic attack path is a valid solve:
+**both** ways, and per GhostHourSec every realistic attack path is a valid solve:
 **SDES** (ext 120 — key in signaling, easy flag) and **DTLS-SRTP** (ext 121 —
 no key leak; cracked by an active on-path MITM that abuses the unauthenticated
 cleartext SIP, harder flag, higher points).
