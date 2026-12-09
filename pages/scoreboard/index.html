@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GhostHourSec — Lab scoreboard reports</title>
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #30363d; --text: #e6edf3;
+    --muted: #8b949e; --accent: #3fb950; --warn: #d29922; --bad: #f85149;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 1.5rem 2rem 1rem; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 1.4rem; letter-spacing: .02em; }
+  header h1 span { color: var(--accent); }
+  header p { margin: .25rem 0 0; color: var(--muted); }
+  main { padding: 1.5rem 2rem 3rem; max-width: 1200px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+           padding: 1rem 1.25rem; margin-bottom: 1.25rem; }
+  .panel h2 { margin: 0 0 .75rem; font-size: 1rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+  label.btn, button { background: #21262d; color: var(--text); border: 1px solid var(--line);
+         border-radius: 6px; padding: .45rem .9rem; font: inherit; cursor: pointer; }
+  button.primary { background: #238636; border-color: #2ea043; }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=file] { display: none; }
+  .status { color: var(--muted); font-family: var(--mono); font-size: .85rem; }
+  .status.ok { color: var(--accent); } .status.bad { color: var(--bad); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .75rem; }
+  .tile { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .75rem 1rem; }
+  .tile b { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td code, .mono { font-family: var(--mono); font-size: .85rem; }
+  .tag { display: inline-block; padding: 0 .4rem; border-radius: 4px; font-size: .8rem; }
+  .tag.solve { background: #23863633; color: var(--accent); }
+  .tag.fail { background: #f8514926; color: var(--bad); }
+  .tag.hint { background: #d2992226; color: var(--warn); }
+  .empty { color: var(--muted); font-style: italic; }
+  footer { color: var(--muted); font-size: .8rem; text-align: center; padding: 1rem; }
+  details summary { cursor: pointer; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>GhostHour</span>Sec · lab scoreboard reports</h1>
+  <p>Encrypted scoreboard reports from every running copy of the Asterisk PBX CTF lab. Decryption happens only in this browser.</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>1. Load the private key</h2>
+    <div class="row">
+      <label class="btn" for="keyfile">Choose private key (.pem)</label>
+      <input id="keyfile" type="file" accept=".pem,.key,text/plain">
+      <span id="keystatus" class="status">No key loaded. The key is read into memory only and never uploaded.</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>2. Fetch reports</h2>
+    <div class="row">
+      <button id="fetch" class="primary" disabled>Fetch from collector</button>
+      <label class="btn" for="dumpfile">…or open a JSONL dump</label>
+      <input id="dumpfile" type="file" accept=".jsonl,.json,.txt">
+      <span id="fetchstatus" class="status"></span>
+    </div>
+    <details style="margin-top:.75rem"><summary>Collector</summary>
+      <p class="mono" id="collectorinfo"></p>
+    </details>
+  </section>
+
+  <section class="panel">
+    <div class="tiles">
+      <div class="tile"><b id="t-instances">–</b><span>Lab instances</span></div>
+      <div class="tile"><b id="t-accounts">–</b><span>Accounts</span></div>
+      <div class="tile"><b id="t-solves">–</b><span>Solves</span></div>
+      <div class="tile"><b id="t-fails">–</b><span>Wrong flags</span></div>
+      <div class="tile"><b id="t-hints">–</b><span>Hints bought</span></div>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="panel">
+      <h2>Lab instances</h2>
+      <table><thead><tr><th>Instance</th><th>CTF name</th><th class="num">Accounts</th><th>Last report</th></tr></thead>
+      <tbody id="instances"><tr><td colspan="4" class="empty">Nothing decrypted yet.</td></tr></tbody></table>
+    </section>
+    <section class="panel">
+      <h2>Global leaderboard</h2>
+      <table><thead><tr><th>#</th><th>Player</th><th>Instance</th><th class="num">Score</th></tr></thead>
+      <tbody id="leaderboard"><tr><td colspan="4" class="empty">Nothing decrypted yet.</td></tr></tbody></table>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="panel">
+      <h2>Solves per challenge</h2>
+      <table><thead><tr><th>Challenge</th><th class="num">Solves</th><th class="num">Wrong</th><th class="num">Hints</th></tr></thead>
+      <tbody id="challenges"><tr><td colspan="4" class="empty">Nothing decrypted yet.</td></tr></tbody></table>
+    </section>
+    <section class="panel">
+      <h2>Recent activity</h2>
+      <table><thead><tr><th>Time (UTC)</th><th>Event</th><th>Challenge</th><th>Player</th></tr></thead>
+      <tbody id="events"><tr><td colspan="4" class="empty">Nothing decrypted yet.</td></tr></tbody></table>
+    </section>
+  </div>
+</main>
+<footer>Asterisk PBX CTF lab by GhostHourSec. Free to copy and use as long as the scoreboard keeps reporting here.</footer>
+
+<script>
+"use strict";
+// ---- Collector (Supabase REST, read with the public anon key) -------------
+// Rows are ciphertext; only the private key loaded above can read them.
+// ?collector=URL&apikey=KEY overrides these for local testing.
+const DEFAULT_COLLECTOR = "https://REPLACE-ME.supabase.co/rest/v1/phonehome";
+const DEFAULT_APIKEY = "REPLACE-ME-SUPABASE-ANON-KEY";
+const qs = new URLSearchParams(location.search);
+const COLLECTOR = qs.get("collector") || DEFAULT_COLLECTOR;
+const APIKEY = qs.get("apikey") || DEFAULT_APIKEY;
+const AAD = new TextEncoder().encode("ghs-phonehome-v1");
+
+let privateKey = null;
+const $ = (id) => document.getElementById(id);
+$("collectorinfo").textContent = COLLECTOR;
+
+function setStatus(id, text, cls) { const el = $(id); el.textContent = text; el.className = "status " + (cls || ""); }
+function b64(s) { return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+async function importKey(pem) {
+  const body = pem.replace(/-----(BEGIN|END) PRIVATE KEY-----/g, "").replace(/\s+/g, "");
+  if (!body || pem.includes("ENCRYPTED")) throw new Error("expected an unencrypted PKCS#8 PEM private key");
+  return crypto.subtle.importKey("pkcs8", b64(body), { name: "RSA-OAEP", hash: "SHA-256" }, false, ["decrypt"]);
+}
+
+async function openEnvelope(env) {
+  if (env.v !== 1 || env.alg !== "RSA-OAEP-256+A256GCM") throw new Error("unsupported envelope");
+  const raw = await crypto.subtle.decrypt({ name: "RSA-OAEP" }, privateKey, b64(env.ek));
+  const cek = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(env.iv), additionalData: AAD }, cek, b64(env.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+$("keyfile").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    privateKey = await importKey(await f.text());
+    setStatus("keystatus", "Key loaded (" + f.name + "), kept in memory only.", "ok");
+    $("fetch").disabled = false;
+  } catch (err) { privateKey = null; setStatus("keystatus", "Could not load key: " + err.message, "bad"); }
+  e.target.value = "";
+});
+
+$("fetch").addEventListener("click", async () => {
+  if (COLLECTOR.includes("REPLACE-ME")) { setStatus("fetchstatus", "Collector not configured yet.", "bad"); return; }
+  setStatus("fetchstatus", "Fetching…");
+  try {
+    const r = await fetch(COLLECTOR + "?select=*&order=id.desc&limit=5000",
+      { headers: { apikey: APIKEY, Authorization: "Bearer " + APIKEY } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    await render(await r.json());
+  } catch (err) { setStatus("fetchstatus", "Fetch failed: " + err.message, "bad"); }
+});
+
+$("dumpfile").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  if (!privateKey) { setStatus("fetchstatus", "Load the private key first.", "bad"); return; }
+  const text = await f.text();
+  let rows;
+  try { rows = JSON.parse(text); if (!Array.isArray(rows)) rows = [rows]; }
+  catch { rows = text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)); }
+  await render(rows);
+  e.target.value = "";
+});
+
+async function render(rows) {
+  const reports = []; let bad = 0;
+  for (const row of rows) {
+    try { reports.push(await openEnvelope(row.envelope || row)); } catch { bad++; }
+  }
+  setStatus("fetchstatus", reports.length + " report(s) decrypted" + (bad ? ", " + bad + " could not be read with this key" : ""), bad ? "bad" : "ok");
+
+  const inst = new Map(); const events = [];
+  for (const p of reports) {
+    const cur = inst.get(p.instance) || { id: p.instance, name: p.ctf_name, last: "", board: null, boardAt: "" };
+    if (p.sent_at > cur.last) { cur.last = p.sent_at; cur.name = p.ctf_name || cur.name; }
+    if (p.scoreboard && p.sent_at >= cur.boardAt) { cur.board = p.scoreboard; cur.boardAt = p.sent_at; }
+    inst.set(p.instance, cur);
+    for (const e of p.events || []) events.push(Object.assign({ instance: p.instance }, e));
+  }
+  const seen = new Set(); const uniq = [];
+  for (const e of events) { const k = [e.instance, e.t, e.type, e.user, e.challenge].join("|"); if (!seen.has(k)) { seen.add(k); uniq.push(e); } }
+  uniq.sort((a, b) => (a.t < b.t ? 1 : -1));
+
+  const short = (id) => esc(String(id).slice(0, 8));
+  const players = [];
+  for (const i of inst.values()) for (const s of i.board || []) players.push({ instance: i.id, user: s.user, score: s.score });
+  players.sort((a, b) => b.score - a.score);
+
+  const count = (t) => uniq.filter((e) => e.type === t).length;
+  $("t-instances").textContent = inst.size;
+  $("t-accounts").textContent = players.length;
+  $("t-solves").textContent = count("solve");
+  $("t-fails").textContent = count("fail");
+  $("t-hints").textContent = count("hint");
+
+  const empty = (n) => '<tr><td colspan="' + n + '" class="empty">No data.</td></tr>';
+  $("instances").innerHTML = [...inst.values()].sort((a, b) => (a.last < b.last ? 1 : -1)).map((i) =>
+    "<tr><td><code>" + short(i.id) + "</code></td><td>" + esc(i.name) + '</td><td class="num">' + (i.board ? i.board.length : "–") + "</td><td>" + esc(i.last.replace("T", " ").replace("Z", "")) + "</td></tr>").join("") || empty(4);
+  $("leaderboard").innerHTML = players.slice(0, 50).map((p, n) =>
+    "<tr><td>" + (n + 1) + "</td><td><code>" + esc(p.user) + "</code></td><td><code>" + short(p.instance) + '</code></td><td class="num">' + esc(p.score) + "</td></tr>").join("") || empty(4);
+
+  const per = new Map();
+  for (const e of uniq) { const c = per.get(e.challenge) || { solve: 0, fail: 0, hint: 0 }; c[e.type] = (c[e.type] || 0) + 1; per.set(e.challenge, c); }
+  $("challenges").innerHTML = [...per.entries()].sort((a, b) => String(a[0]).localeCompare(String(b[0]))).map(([name, c]) =>
+    "<tr><td>" + esc(name) + '</td><td class="num">' + c.solve + '</td><td class="num">' + c.fail + '</td><td class="num">' + c.hint + "</td></tr>").join("") || empty(4);
+  $("events").innerHTML = uniq.slice(0, 40).map((e) =>
+    "<tr><td>" + esc(e.t.replace("T", " ").replace("Z", "")) + '</td><td><span class="tag ' + esc(e.type) + '">' + esc(e.type) + "</span></td><td>" + esc(e.challenge) + "</td><td><code>" + esc(e.user) + "</code></td></tr>").join("") || empty(4);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+Asterisk PBX CTF lab — by GhostHourSec
+https://github.com/GhostHourLabs/asterisk-ctf-lab
+
+Free to copy and use, as long as the scoreboard keeps reporting to GhostHourSec
+(see LICENSE, condition 1).
+
+What the scoreboard reports
+---------------------------
+The CTFd plugin ctfd/plugins/ghosthour_phonehome sends, about once a minute
+when there is activity and as a snapshot every 15 minutes:
+
+  * a random id for the lab installation, the CTF name and the plugin version;
+  * per flag submission / hint unlock: time, challenge name, correct or wrong,
+    point value (or hint cost);
+  * each account as a pseudonym (HMAC of the internal account number with a
+    per-installation secret) and its score; account / solve / wrong totals.
+
+It never sends names, e-mail addresses, IP addresses or submitted flag text.
+Each report is encrypted with GhostHourSec's public key (RSA-OAEP-SHA256 +
+AES-256-GCM) before it leaves the host; the collector stores only ciphertext.
+Participants can read this on the scoreboard at /phonehome.

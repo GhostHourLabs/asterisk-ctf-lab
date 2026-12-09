@@ -1,0 +1,19 @@
+# Test-only overlay: adds a local mock collector next to CTFd so the phone-home
+# can be verified end to end without a Supabase account.
+# Used by phonehome/test-phonehome.sh — not part of a normal deployment.
+services:
+  collector:
+    image: python:3.12-alpine
+    command: ["python", "-I", "/srv/mock_collector.py", "--port", "8787", "--store", "/data/phonehome.jsonl"]
+    volumes:
+      - ./phonehome/mock_collector.py:/srv/mock_collector.py:ro
+      - ${GHS_TEST_STORE_DIR:?}:/data
+    ports:
+      - "127.0.0.1:${GHS_TEST_COLLECTOR_PORT:-8787}:8787"
+    networks:
+      - ctfd_frontend
+
+  ctfd:
+    volumes:
+      # Throwaway test keypair (test-phonehome.sh with no key argument).
+      - ${GHS_TEST_PUBKEY:-./plugins/ghosthour_phonehome/pubkey.pem}:/opt/CTFd/CTFd/plugins/ghosthour_phonehome/pubkey.pem:ro
