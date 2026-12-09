@@ -1,0 +1,18 @@
+# Secrets — never commit real environment files
+ctfd/.env
+**/.env
+
+# Python virtualenvs
+ctfd/.venv/
+**/.venv/
+
+# Generated student credentials / rosters
+ctfd/credentials.csv
+ctfd/setup/challenges.*.yaml
+
+# VM images, overlays, seeds, run state (live outside the tree by default,
+# but ignore any that land here)
+images/
+run/
+*.qcow2
+*-seed.iso
