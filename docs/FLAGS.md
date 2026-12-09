@@ -18,7 +18,7 @@ actions that earn them.
 
 **Scoring:** 5a and 5b reach the same decrypted media two ways, so run them as
 separate flags. 5b (real active MITM) is the harder path and carries **higher
-points** than 5a (SDES key sitting in cleartext signaling). Per Kimi, **every
+points** than 5a (SDES key sitting in cleartext signaling). Per GhostHourSec, **every
 realistic attacker technique that recovers the media is a valid solve** — guided
 MITM (`run-mitm.sh`), fully manual MITM, or an account-access route — not just the
 scripted one. Hints deduct points (see `docs/HINTS.md`).

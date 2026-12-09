@@ -9,7 +9,7 @@ explains captures to students (verified, never leaks flags).
 
 ## Why this is where anti-cheat lives
 
-Kimi's question: *"How do we stop a student burning all the hints, then making a
+GhostHourSec's question: *"How do we stop a student burning all the hints, then making a
 new account to score a full pot?"*
 
 Hint-farming only works if a student can **restart clean with a new identity**.

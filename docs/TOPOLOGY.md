@@ -40,7 +40,7 @@ Change these in `common/lib.sh` (one place) if you re-address the lab.
 ## Assumed signaling / media (confirm against the target build)
 
 - **SIP** on UDP/5060, cleartext (so recon + enumeration are in scope).
-- **SRTP keying = BOTH paths are in scope** (confirmed by Kimi — train both,
+- **SRTP keying = BOTH paths are in scope** (confirmed by GhostHourSec — train both,
   higher points for the harder one):
   - **SDES (easy, stage 5a)**: the media key travels in the SDP `a=crypto` line
     over cleartext SIP; `srtp-crack.sh` lifts it directly.

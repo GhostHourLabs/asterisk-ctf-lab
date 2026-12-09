@@ -4,7 +4,7 @@ Each stage has hints ordered least→most revealing. Load them into the scoring
 platform (e.g. CTFd "hints") so unlocking one **deducts** from that stage's
 award. Suggested deduction is a % of the stage's points; tune to taste.
 
-> Philosophy (per Kimi): the exploit paths are **realistic — no planted
+> Philosophy (per GhostHourSec): the exploit paths are **realistic — no planted
 > shortcuts**. Hints only guide technique; they never hand over a flag.
 
 ## Anti–hint-farming (how to stop "burn all hints, then re-score on a new account")

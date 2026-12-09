@@ -240,7 +240,7 @@ write_files:
       #!/usr/bin/env bash
       # Recover SIP/CTI account credentials by cracking hashes seen in the CTI
       # logs or SIP digest exchanges (john, fallback hashcat).
-      # NOTE: Kimi ruled the DTLS-SRTP path must be realistic with NO key leak,
+      # NOTE: GhostHourSec ruled the DTLS-SRTP path must be realistic with NO key leak,
       # so this does NOT yield SRTP keys. DTLS-SRTP is attacked by active MITM
       # (tool pending scope decision), not by cracking a logged hash.
       #
@@ -284,7 +284,7 @@ write_files:
     content: |
       #!/usr/bin/env bash
       # Decrypt SRTP media WHEN key material is already in hand (SDES path, or
-      # captured off a MITM leg). NOTE: per Kimi's no-leak ruling this is NOT by
+      # captured off a MITM leg). NOTE: per GhostHourSec's no-leak ruling this is NOT by
       # itself the DTLS-SRTP 5b solution — those keys come from an active MITM
       # (tool pending scope decision). Two input styles:
       #   --keylog FILE    a DTLS (pre-)master-secret keylog -> tshark derives
