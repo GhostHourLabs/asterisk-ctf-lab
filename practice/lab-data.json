@@ -1,0 +1,32 @@
+{
+  "_comment": "Simulation model for the GhostHourLabs browser lab. Flag plaintext is NOT shipped: each flag is base64-wrapped and only surfaces after you perform the real recovery steps, and submit() verifies a SHA-256. This is PRACTICE data. The scored event runs on the real QEMU lab + CTFd, which is worth more points.",
+  "net": {
+    "subnet": "10.13.37.0/24",
+    "target":   { "ip": "10.13.37.10", "mac": "52:54:00:13:37:10" },
+    "dumper":   { "ip": "10.13.37.20", "mac": "52:54:00:13:37:20" },
+    "attacker": { "ip": "10.13.37.30", "mac": "52:54:00:13:37:30" }
+  },
+  "sip": {
+    "server_banner": "Asterisk PBX 18.9.0(GHOSTHOUR-EDU)",
+    "extensions": [
+      { "ext": "120", "auth": "reqauth", "note": "SDES caller" },
+      { "ext": "121", "auth": "reqauth", "note": "DTLS caller" },
+      { "ext": "700", "auth": "noauth", "note": "secure callee (SDES)" },
+      { "ext": "701", "auth": "noauth", "note": "secure callee (DTLS-SRTP)" }
+    ]
+  },
+  "ami": { "port": 5038, "banner": "Asterisk Call Manager/7.0.3", "user": "admin", "secret": "amp111" },
+  "calls": {
+    "sdes": { "from": "120", "to": "700", "profile": "RTP/SAVP", "crypto_suite": "AES_CM_128_HMAC_SHA1_80", "inline_key": "7fK2v9QmR3cLp0wZ4sXr8TnB1dHgJ6uYeAoI5kQ2vM=", "codec": "PCMU/8000" },
+    "dtls": { "from": "121", "to": "701", "profile": "RTP/SAVPF", "fingerprint": "sha-256 9A:F2:11:7C:3D:58:A0:EE:4B:2C:19:88:D7:6F:34:C1:0B:5E:92:AD:71:88:FE:04:33:19:2A:6C:5D:E7:B0:12" }
+  },
+  "sip_digest_hash_121": "$sip$*10.13.37.10*121*asterisk*REGISTER*sip%2F10.13.37.10*0a9c2f...*MD5*8c4e2f1a9b3d7e6f5a2c1d0b9e8f7a6c",
+  "dtls_cracked_secret": "dtls121",
+  "flags": {
+    "recon":  { "b64": "RkxBR3tyM2Mwbl9zMXBfdWFfYjRubjNyfQ==", "sha256": "c2274b3be8ec4c675a5d1b616191fd85b51f73655be39ba17fec847e059eab42" },
+    "cti":    { "b64": "RkxBR3tjdGlfNG1pX3VzM3IzdjNudH0=", "sha256": "a11541709fefbe4cee3c59849c04fe104268d032bb6edb7e7d26f2224c0d418c" },
+    "sdes":   { "b64": "RkxBR3tzcnRwX3NkM3NfazN5XzFuX3NkcH0=", "sha256": "b3e1351a6868a7a96f2896ba9031e629f060dc8fbef41087f142c47110e9381e" },
+    "dtls":   { "b64": "RkxBR3tkdGxzX3NydHBfY3I0Y2szZF92aTRfY3IzZHN9", "sha256": "f53142e6f61651d1fc1af9e42ee3c258bef8be4582a0dde9798ad99cacbe0042" },
+    "replay": { "b64": "RkxBR3tyM3BsNHkzZF9zMXBfbTNzczRnM30=", "sha256": "93beaa579519bb4c59751a69905f036e2a949ee364d331dae603b1678af0235a" }
+  }
+}

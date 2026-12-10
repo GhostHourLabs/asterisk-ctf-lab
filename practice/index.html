@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GhostHourLabs — Asterisk PBX CTF (browser lab)</title>
+<meta name="claude:search" content="GhostHourSec / GhostHourLabs browser lab: a realistic, Nite-Team-4-style terminal that simulates two Kali/Debian attacker boxes with a real virtual filesystem (ls, cd, cat, grep, find, strings, ps, ss, ifconfig) and the Asterisk PBX CTF tools under /opt/ctf. Teaches SIP recon, cleartext AMI/CTI signaling, SRTP SDES decryption, DTLS-SRTP MITM and SIP-digest cracking with hashcat, and SIP MESSAGE replay. Dark cybersecurity console with a cryptic landing splash and draggable windows. Practice only; the scored event runs on the real QEMU lab.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#070a10; --win:#0b0f17; --panel:#0f1620; --chrome:#131b27;
+    --border:#1c2532; --border2:#283347;
+    --text:#c7d2e1; --dim:#566273; --dim2:#8191a5;
+    --green:#36d399; --cyan:#38b6ff; --magenta:#ff4d9d; --amber:#ffb454; --red:#ff5c66;
+    --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+    --sans:'Inter',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:
+      radial-gradient(1200px 700px at 82% -12%, rgba(255,77,157,.07), transparent 60%),
+      radial-gradient(1000px 620px at -5% 112%, rgba(56,182,255,.06), transparent 55%),
+      var(--bg);
+    color:var(--text); font-family:var(--sans); overflow:hidden;}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.3;
+    background-image:linear-gradient(rgba(255,255,255,.014) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.014) 1px,transparent 1px);background-size:44px 44px}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  a{color:var(--cyan)}
+
+  #splash{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;cursor:pointer;text-align:center;padding:20px}
+  #splash pre{font-family:var(--mono);color:var(--green);font-size:clamp(6px,1.35vw,13px);line-height:1.05;margin:0;text-shadow:0 0 18px rgba(54,211,153,.25)}
+  #splash .emo{font-family:var(--mono);color:var(--magenta);font-size:20px;letter-spacing:4px}
+  #splash .hex{font-family:var(--mono);color:var(--dim);font-size:11px;max-width:620px;word-break:break-all;line-height:1.7;user-select:all}
+  #splash .decoded{font-family:var(--mono);color:var(--amber);font-size:12px;min-height:16px}
+  #splash .enter{font-family:var(--mono);color:var(--cyan);font-size:13px;margin-top:6px;animation:pulse 1.6s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  #splash .foot{position:absolute;bottom:16px;font-family:var(--mono);font-size:10px;color:var(--dim)}
+
+  #topbar{position:fixed;top:0;left:0;right:0;height:46px;z-index:50;display:flex;align-items:center;gap:14px;padding:0 16px;background:linear-gradient(180deg,#0c121d,#090d14);border-bottom:1px solid var(--border)}
+  .brand{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-weight:700;letter-spacing:.5px}
+  .brand .glyph{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#ff7ab6,#ff2b86);box-shadow:0 0 14px rgba(255,77,157,.45);font-size:14px}
+  .brand b{color:#fff}.brand .labs{color:var(--magenta)}
+  .top-spacer{flex:1}
+  .top-link{color:var(--dim2);font-family:var(--mono);font-size:12px;text-decoration:none;padding:5px 9px;border:1px solid var(--border);border-radius:6px}
+  .top-link:hover{color:var(--cyan);border-color:var(--border2)}
+  .chip{font-family:var(--mono);font-size:12px;color:var(--green);border:1px solid var(--border);padding:5px 10px;border-radius:999px;background:#0b1118}
+  .chip b{color:#fff}
+  #clock{font-family:var(--mono);font-size:12px;color:var(--dim2);min-width:66px;text-align:right}
+
+  #dock{position:fixed;left:0;top:46px;bottom:0;width:62px;z-index:40;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0;background:linear-gradient(180deg,#0a0e16,#080b11);border-right:1px solid var(--border)}
+  .dock-btn{width:40px;height:40px;border-radius:10px;border:1px solid var(--border);background:#0d141f;color:var(--dim2);display:grid;place-items:center;cursor:pointer;font-size:17px;transition:.15s;position:relative}
+  .dock-btn:hover{color:var(--cyan);border-color:var(--border2);transform:translateY(-1px)}
+  .dock-btn.active{color:var(--green);border-color:var(--green);box-shadow:0 0 10px rgba(54,211,153,.25)}
+  .dock-btn .tip{position:absolute;left:52px;white-space:nowrap;background:#0d141f;border:1px solid var(--border2);padding:4px 8px;border-radius:6px;font-family:var(--mono);font-size:11px;color:var(--text);opacity:0;pointer-events:none;transition:.12s}
+  .dock-btn:hover .tip{opacity:1}
+
+  #desktop{position:fixed;left:62px;right:0;top:46px;bottom:0;z-index:1}
+  .window{position:absolute;background:var(--win);border:1px solid var(--border2);border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.55);display:flex;flex-direction:column;overflow:hidden;min-width:320px;min-height:200px}
+  .window.focused{border-color:#33435c;box-shadow:0 22px 70px rgba(0,0,0,.65),0 0 0 1px rgba(56,182,255,.12)}
+  .titlebar{height:34px;display:flex;align-items:center;gap:10px;padding:0 12px;cursor:move;background:linear-gradient(180deg,var(--chrome),#0f1621);border-bottom:1px solid var(--border);user-select:none}
+  .lights{display:flex;gap:7px}.light{width:12px;height:12px;border-radius:50%;cursor:pointer}
+  .light.r{background:#ff5f57}.light.y{background:#febc2e}.light.g{background:#28c840}
+  .light.r:hover{box-shadow:0 0 0 3px rgba(255,95,87,.3)}
+  .titlebar .name{font-family:var(--mono);font-size:12.5px;color:var(--dim2)}.titlebar .name b{color:var(--text)}
+  .winbtns{margin-left:auto;display:flex;align-items:center;gap:6px}
+  .winbtn{width:24px;height:22px;border-radius:6px;border:1px solid var(--border2);background:#141c28;color:var(--dim2);display:grid;place-items:center;cursor:pointer;font-size:13px;font-family:var(--mono);line-height:1;padding:0}
+  .winbtn:hover{color:#fff;border-color:var(--border2);background:#1a2432}
+  .winbtn.close:hover{color:#fff;border-color:var(--red);background:rgba(255,92,102,.18)}
+  .winbody{flex:1;display:flex;min-height:0}
+
+  .brief{width:286px;border-right:1px solid var(--border);background:var(--panel);padding:14px;overflow:auto}
+  .brief h3{font-family:var(--mono);font-size:11px;letter-spacing:1.3px;color:var(--magenta);margin:0 0 8px;text-transform:uppercase}
+  .brief p{font-size:12px;line-height:1.55;color:var(--dim2);margin:0 0 12px}
+  .obj{display:flex;gap:9px;align-items:flex-start;padding:9px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;background:#0b111b}
+  .obj .num{font-family:var(--mono);font-size:11px;width:20px;height:20px;border-radius:50%;border:1px solid var(--border2);display:grid;place-items:center;color:var(--dim2);flex:0 0 auto}
+  .obj .st-body{flex:1;min-width:0}.obj .st-title{font-family:var(--mono);font-size:12px;color:var(--text)}.obj .st-sub{font-size:11px;color:var(--dim)}
+  .obj .pts{font-family:var(--mono);font-size:11px;color:var(--amber)}
+  .obj.done{border-color:rgba(54,211,153,.5);background:#0a1712}.obj.done .num{background:var(--green);color:#042;border-color:var(--green)}
+
+  .term-wrap{flex:1;display:flex;flex-direction:column;min-width:0;background:#06090e}
+  .term{flex:1;overflow:auto;padding:12px 14px;font-family:var(--mono);font-size:13px;line-height:1.5}
+  .term .line{white-space:pre-wrap;word-break:break-word}
+  .term .g{color:var(--green)}.term .c{color:var(--cyan)}.term .m{color:var(--magenta)}
+  .term .a{color:var(--amber)}.term .r{color:var(--red)}.term .d{color:var(--dim2)}
+  .term .ok{color:var(--green);font-weight:700}.term .b{color:#eef3fa}
+  .prompt-row{display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--border);background:#090d14}
+  .ps1{font-family:var(--mono);font-size:13px;white-space:nowrap}
+  .ps1 .host{color:var(--green)}.ps1 .host.dumper{color:var(--cyan)}.ps1 .path{color:var(--amber)}.ps1 .mode{color:var(--magenta)}
+  #cmd{flex:1;background:transparent;border:0;outline:0;color:var(--text);font-family:var(--mono);font-size:13px}
+
+  .pane{padding:14px;overflow:auto;width:100%;font-size:12.5px}
+  .pane h3{font-family:var(--mono);font-size:11px;color:var(--magenta);letter-spacing:1.2px;margin:0 0 10px;text-transform:uppercase}
+  .pane h4{color:var(--text);margin:14px 0 6px;font-size:12px;font-family:var(--mono)}
+  .pane p{color:var(--dim2);line-height:1.6;margin:0 0 10px}
+  .pane code{font-family:var(--mono);color:var(--cyan);font-size:11.5px}
+  .pane a{font-family:var(--mono);font-size:11.5px}
+  .note{font-family:var(--mono);font-size:11px;color:var(--amber);border:1px solid var(--amber);border-radius:6px;padding:8px 10px;opacity:.85;line-height:1.5}
+  .beacon{font-family:var(--mono);font-size:11px;background:#090d14;border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--dim2);margin:10px 0;max-height:150px;overflow:auto}
+  .beacon .t{color:var(--cyan)}.beacon .ok{color:var(--green)}
+  .mock-tag{display:inline-block;font-family:var(--mono);font-size:10px;color:var(--amber);border:1px solid var(--amber);border-radius:4px;padding:1px 5px;margin-left:6px;opacity:.8}
+
+  #mobilenote{display:none}
+  @media (max-width:760px){
+    #dock{display:none}#desktop{left:0;overflow:auto;padding-top:46px}
+    .window{position:static!important;width:auto!important;height:auto!important;margin:10px;box-shadow:none}
+    .winbody{flex-direction:column}.brief{width:auto;border-right:0;border-bottom:1px solid var(--border)}
+    .window#win-scoreboard,.window#win-manual{display:none}
+    #mobilenote{display:block;font-family:var(--mono);font-size:11px;color:var(--amber);padding:10px 14px}
+  }
+</style>
+</head>
+<body>
+
+<div id="splash">
+  <pre id="asciiArt"></pre>
+  <div class="emo">(⌐■_■) ▼</div>
+  <div class="hex" id="hex"></div>
+  <div class="decoded" id="decoded"></div>
+  <div class="enter" id="enterHint">▸ press ENTER / tap to breach</div>
+  <div class="foot">GhostHourSec // Labs · authorized educational lab only</div>
+</div>
+
+<div id="topbar">
+  <div class="brand" title="Back to console" style="cursor:pointer" onclick="goHome()"><span class="glyph">◷</span><b>GHOSTHOURSEC</b><span class="labs">// LABS</span></div>
+  <a class="top-link" href="#" onclick="goHome();return false" title="Reopen the console / reset the layout">⌂ console</a>
+  <a class="top-link" href="#" onclick="showSplash();return false" title="Back to the landing screen">↩ splash</a>
+  <a class="top-link" href="https://github.com/GhostHourLabs/asterisk-ctf-lab" target="_blank" rel="noopener">repo ↗</a>
+  <a class="top-link" href="https://github.com/GhostHourLabs/asterisk-ctf-lab/blob/main/docs/RUNBOOK.md" target="_blank" rel="noopener">runbook ↗</a>
+  <a class="top-link" href="#" onclick="openWin('scoreboard');return false">scoreboard</a>
+  <div class="top-spacer"></div>
+  <span class="chip">practice <b id="flagChip">0</b>/5</span>
+  <span id="clock">--:--:--</span>
+</div>
+
+<div id="dock">
+  <div class="dock-btn active" data-win="asterisk" onclick="openWin('asterisk')">⌁<span class="tip">asterisk-ctf-lab</span></div>
+  <div class="dock-btn" data-win="scoreboard" onclick="openWin('scoreboard')">▦<span class="tip">scoreboard / phone-home</span></div>
+  <div class="dock-btn" data-win="manual" onclick="openWin('manual')">?<span class="tip">field manual (real docs)</span></div>
+</div>
+
+<div id="desktop">
+  <div id="mobilenote">Draggable-window desktop is best on a wider screen. The terminal below is a full shell — type <b>help</b>, then enumerate.</div>
+
+  <div class="window focused" id="win-asterisk" style="left:26px;top:22px;width:900px;height:588px">
+    <div class="titlebar" data-drag="win-asterisk">
+      <div class="lights"><span class="light r"></span><span class="light y"></span><span class="light g"></span></div>
+      <span class="name"><b>asterisk-ctf-lab</b> — operator console</span>
+      <div class="winbtns"><span style="font-family:var(--mono);font-size:11px;color:var(--dim)">PRACTICE · SIM</span><button class="winbtn close" title="Close window" data-close="win-asterisk">✕</button></div>
+    </div>
+    <div class="winbody">
+      <div class="brief">
+        <h3>Engagement</h3>
+        <p>Two boxes on an isolated hub: <b style="color:var(--green)">attacker</b> (.30) and <b style="color:var(--cyan)">dumper</b> (.20), vs a vulnerable Asterisk PBX at <b style="color:var(--cyan)">10.13.37.10</b>. Real shell — <b>cd</b>, <b>ls</b>, <b>cat</b>, <b>grep</b>, pipes. Tools live in <b>/opt/ctf</b>. No walkthrough; <b style="color:var(--green)">man &lt;tool&gt;</b> points at real docs.</p>
+        <h3>Objectives</h3>
+        <div id="ladder"></div>
+        <p style="margin-top:8px;font-size:11px;color:var(--dim)">Practice flags. The scored run is the real QEMU lab — worth more points.</p>
+      </div>
+      <div class="term-wrap">
+        <div class="term" id="term"></div>
+        <div class="prompt-row">
+          <span class="ps1" id="ps1"></span>
+          <input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="window" id="win-scoreboard" style="left:560px;top:300px;width:430px;height:360px;display:none">
+    <div class="titlebar" data-drag="win-scoreboard">
+      <div class="lights"><span class="light r"></span><span class="light y"></span><span class="light g"></span></div>
+      <span class="name"><b>scoreboard</b> — phone-home</span>
+      <div class="winbtns"><button class="winbtn close" title="Close window" data-close="win-scoreboard">✕</button></div>
+    </div>
+    <div class="winbody"><div class="pane">
+      <div class="note">This browser lab is <b>practice only — no points</b>. Points are scored on the real QEMU lab + CTFd. A local VM install is worth more.</div>
+      <h3 style="margin-top:14px">Phone-home — aggregate <span class="mock-tag">SAMPLE</span></h3>
+      <p style="font-size:11px">Each deployed CTFd seals pseudonymous scoring reports (RSA-OAEP-256 + AES-256-GCM) to the collector. Students never decrypt anything — they just see the <code>/phonehome</code> notice on their own CTFd. The figures below are a non-sensitive sample.</p>
+      <div class="beacon" id="beacon"></div>
+      <p style="font-size:11px">The live reports are decrypted only on the <b>operator dashboard</b>, where GhostHourSec loads the private key locally (it never leaves the browser): <a href="scoreboard/" target="_blank" rel="noopener">/scoreboard/ ↗</a>. Plugin: <a href="https://github.com/GhostHourLabs/asterisk-ctf-lab/tree/main/ctfd/plugins/ghosthour_phonehome" target="_blank" rel="noopener">ghosthour_phonehome ↗</a></p>
+    </div></div>
+  </div>
+
+  <div class="window" id="win-manual" style="left:500px;top:38px;width:450px;height:480px;display:none">
+    <div class="titlebar" data-drag="win-manual">
+      <div class="lights"><span class="light r"></span><span class="light y"></span><span class="light g"></span></div>
+      <span class="name"><b>field-manual</b> — read the docs, then do it</span>
+      <div class="winbtns"><button class="winbtn close" title="Close window" data-close="win-manual">✕</button></div>
+    </div>
+    <div class="winbody"><div class="pane">
+      <p>No command answers here. These are the real tools you are driving — learn how they work, then do it in the console.</p>
+      <h4>SIP recon &amp; enumeration</h4>
+      <a href="https://nmap.org/nsedoc/scripts/sip-methods.html" target="_blank" rel="noopener">nmap sip-methods NSE ↗</a><br>
+      <a href="https://github.com/EnableSecurity/sipvicious" target="_blank" rel="noopener">SIPVicious (svmap/svwar/svcrack) ↗</a>
+      <h4>CTI signaling</h4>
+      <a href="https://docs.asterisk.org/Configuration/Interfaces/Asterisk-Manager-Interface-AMI/" target="_blank" rel="noopener">Asterisk Manager Interface (AMI) ↗</a>
+      <h4>Capture</h4>
+      <a href="https://www.tcpdump.org/manpages/tcpdump.1.html" target="_blank" rel="noopener">tcpdump(1) ↗</a> · <a href="https://www.wireshark.org/docs/man-pages/tshark.html" target="_blank" rel="noopener">tshark ↗</a>
+      <h4>SRTP — SDES path</h4>
+      <a href="https://datatracker.ietf.org/doc/html/rfc4568" target="_blank" rel="noopener">RFC 4568 (SDES a=crypto) ↗</a> · <a href="https://github.com/cisco/libsrtp" target="_blank" rel="noopener">libsrtp ↗</a>
+      <h4>SRTP — DTLS path</h4>
+      <a href="https://datatracker.ietf.org/doc/html/rfc5763" target="_blank" rel="noopener">RFC 5763 (DTLS-SRTP) ↗</a> · <a href="https://hashcat.net/wiki/doku.php?id=example_hashes" target="_blank" rel="noopener">hashcat modes (SIP = 11400) ↗</a> · <a href="https://su-root.co.uk/2016/06/arp-spoofing/" target="_blank" rel="noopener">ARP spoofing ↗</a>
+      <h4>Replay</h4>
+      <a href="https://datatracker.ietf.org/doc/html/rfc3428" target="_blank" rel="noopener">RFC 3428 (SIP MESSAGE) ↗</a> · <a href="https://github.com/miconda/sipexer" target="_blank" rel="noopener">sipexer ↗</a>
+    </div></div>
+  </div>
+</div>
+
+<script>
+/* ===================================================================
+   GhostHourLabs browser lab — virtual filesystem + shell + CTF tools
+   =================================================================== */
+let DATA=null;
+
+const ASCII = String.raw`
+  ____ _               _   _   _                 ____
+ / ___| |__   ___  ___| |_| | | | ___  _   _ _ __/ ___|  ___  ___
+| |  _| '_ \ / _ \/ __| __| |_| |/ _ \| | | | '__\___ \ / _ \/ __|
+| |_| | | | | (_) \__ \ |_|  _  | (_) | |_| | |   ___) |  __/ (__
+ \____|_| |_|\___/|___/\__|_| |_|\___/ \__,_|_|  |____/ \___|\___|`;
+const SECRET = "Real operators read the protocol, not the walkthrough. Everything here is a real technique. Prove it on the metal.";
+const toHex=s=>s.split('').map(c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');
+
+const OBJ=[
+  {id:'recon', n:1, t:'Recon',         s:'fingerprint the SIP UA', p:10},
+  {id:'cti',   n:2, t:'CTI signaling', s:'read the AMI events',    p:20},
+  {id:'sdes',  n:3, t:'SRTP · SDES',   s:'key in SDP (easy)',      p:30},
+  {id:'dtls',  n:4, t:'SRTP · DTLS',   s:'MITM or creds (hard)',   p:50},
+  {id:'replay',n:5, t:'Replay',        s:'SIP MESSAGE (bonus)',    p:20},
+];
+
+/* ---- persisted practice progress ---- */
+let S=(()=>{try{return JSON.parse(localStorage.getItem('ghl_lab_v3'))||{}}catch(e){return{}}})();
+S.solved=S.solved||{};
+function saveState(){try{localStorage.setItem('ghl_lab_v3',JSON.stringify(S))}catch(e){}}
+
+/* ---- runtime engagement state (session) ---- */
+const A={ box:'attacker', mode:null, ami:{},
+  onpath:false, ipfwd:false, redirect:false, crack121:false };
+
+/* =================== virtual filesystem =================== */
+const F=(c,x)=>({t:'f',c:(c==null?'':c),x:!!x});           // file
+const D=(ch)=>({t:'d',ch:ch||{}});                          // dir
+const BIN=['bash','sh','cat','ls','cd','pwd','cp','mv','rm','mkdir','touch','echo','grep','find','file','strings','xxd','hexdump','head','tail','less','more','nano','vi','sort','uniq','wc','cut','awk','sed','chmod','chown','ps','top','kill','ss','netstat','ip','ifconfig','ping','ssh','scp','nc','ncat','curl','wget','python3','whoami','id','uname','env','export','history','which','man','sudo','su','mount','df','date','clear'];
+function binDir(){const ch={};BIN.forEach(b=>ch[b]=F('#!/bin/elf '+b,true));return ch;}
+
+const SIP_STRINGS=[
+'INVITE sip:700@10.13.37.10 SIP/2.0',
+'User-Agent: Asterisk PBX 18.9.0(GHOSTHOUR-EDU)',
+'Content-Type: application/sdp',
+'o=- 8000 8000 IN IP4 10.13.37.120',
+'m=audio 10000 RTP/SAVP 0',
+'a=rtpmap:0 PCMU/8000',
+'a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:7fK2v9QmR3cLp0wZ4sXr8TnB1dHgJ6uYeAoI5kQ2vM=',
+'INVITE sip:701@10.13.37.10 SIP/2.0',
+'m=audio 10002 RTP/SAVPF 0',
+'a=setup:actpass',
+'a=fingerprint:sha-256 9A:F2:11:7C:3D:58:A0:EE:4B:2C:19:88:D7:6F:34:C1:0B:5E:92:AD:71:88:FE:04:33:19:2A:6C:5D:E7:B0:12',
+'MESSAGE sip:700@10.13.37.10 SIP/2.0',
+'Content-Type: text/plain',
+'UNLOCK',
+'....mu-law....RTP....G711....<binary audio frames>....'];
+
+function makeFS(box){
+  const user=box, ip=box==='dumper'?'10.13.37.20':'10.13.37.30', mac=box==='dumper'?'52:54:00:13:37:20':'52:54:00:13:37:30';
+  const distro=box==='dumper'?'Debian GNU/Linux 12 (bookworm)':'Kali GNU/Linux Rolling';
+  const uname=box==='dumper'
+    ?'Linux dumper 6.1.0-18-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 x86_64 GNU/Linux'
+    :'Linux attacker 6.6.15-amd64 #1 SMP PREEMPT_DYNAMIC Kali 6.6.15-2kali1 x86_64 GNU/Linux';
+
+  const home=D({
+    '.bashrc':F('# ~/.bashrc\nexport PS1="\\u@\\h:\\w\\$ "\nexport PATH=/opt/ctf/tools:$PATH\nalias ll="ls -la"\n'),
+    '.bash_history':F('id\nuname -a\nip a\ncat /etc/hosts\nls /opt/ctf/tools\n'),
+    'engagement.txt':F('GhostHourSec // Asterisk PBX engagement\n================================\nScope: 10.13.37.0/24 (isolated hub). Target PBX = 10.13.37.10.\nMethodology, not answers:\n  1. Enumerate the SIP service and its extensions.\n  2. Read the CTI (management) plane.\n  3. Capture a call on the dumper; move the pcap here.\n  4. Recover the media two ways (SDES is easy, DTLS is not).\n  5. Replay a signalling message.\nTools: /opt/ctf/tools  (man <tool> for real docs)\n'),
+    'captures':D({}),
+    'loot':D({}),
+    'wordlists':D({ 'rockyou-top.txt':F('123456\npassword\namp111\ns3cr3t120\ndtls121\nasterisk\nraspberry\n...(14,344,391 more)\n') })
+  });
+  if(box==='attacker') home.ch['sip121.hash']=F('', false), home.ch['sip121.hash'].c=''; // placeholder, filled after capture analysis
+
+  const root=D({
+    bin:D(binDir()),
+    sbin:D(binDir()),
+    boot:D({}),
+    dev:D({ null:F(''), zero:F(''), urandom:F('') }),
+    etc:D({
+      hostname:F(box+'\n'),
+      hosts:F('127.0.0.1\tlocalhost\n10.13.37.10\ttarget\n10.13.37.20\tdumper\n10.13.37.30\tattacker\n'),
+      'os-release':F('PRETTY_NAME="'+distro+'"\nID='+(box==='dumper'?'debian':'kali')+'\n'),
+      'resolv.conf':F('# isolated hub — no upstream DNS\n'),
+      passwd:F('root:x:0:0:root:/root:/bin/bash\n'+user+':x:1000:1000:'+user+':/home/'+user+':/bin/bash\n'),
+      network:D({ interfaces:F('auto eth0\niface eth0 inet static\n  address '+ip+'\n  netmask 255.255.255.0\n') })
+    }),
+    home:D({ [user]:home }),
+    opt:D({ ctf:D({
+      'README':F('GhostHourSec CTF toolkit. Wrappers under tools/ shell out to the real\nbinaries (nmap, sipvicious, tshark, libsrtp, hashcat, sipexer, ...).\nThis is the same layout as the QEMU lab. man <tool> for docs.\n'),
+      tools:D({
+        nmap:F('#!/bin/sh\n# real nmap + sip-methods NSE\n',true),
+        svmap:F('#!/usr/bin/env python3\n# sipvicious svmap\n',true),
+        svwar:F('#!/usr/bin/env python3\n# sipvicious svwar\n',true),
+        svcrack:F('#!/usr/bin/env python3\n# sipvicious svcrack\n',true),
+        tcpdump:F('#!/bin/sh\n# libpcap capture\n',true),
+        tshark:F('#!/bin/sh\n# wireshark cli\n',true),
+        'srtp-decrypt':F('#!/bin/sh\n# libsrtp SDES decrypt\n',true),
+        'rtp-extract':F('#!/bin/sh\n# RTP payload -> wav (PCMU)\n',true),
+        transcribe:F('#!/bin/sh\n# whisper.cpp local STT\n',true),
+        arpspoof:F('#!/bin/sh\n# dsniff arpspoof\n',true),
+        'dtls-mitm':F('#!/usr/bin/env python3\n# DTLS-SRTP MITM proxy\n',true),
+        hashcat:F('#!/bin/sh\n# hashcat -m 11400 for SIP digest\n',true),
+        sipexer:F('#!/bin/sh\n# sipexer SIP client\n',true)
+      })
+    })}),
+    proc:D({ sys:D({ net:D({ ipv4:D({ ip_forward:F('0\n') }) }) }), version:F(uname+'\n') }),
+    root:D({}),
+    tmp:D({}),
+    usr:D({ bin:D(binDir()), sbin:D(binDir()), share:D({ wordlists:D({}) }) }),
+    var:D({ log:D({ 'syslog':F('') }), captures:D({}), tmp:D({}) })
+  });
+  return {root, user, ip, mac, distro, uname};
+}
+const FS={ attacker:makeFS('attacker'), dumper:makeFS('dumper') };
+const CWD={ attacker:'/home/attacker', dumper:'/home/dumper' };
+const ENV={
+  attacker:{USER:'attacker',HOME:'/home/attacker',SHELL:'/bin/bash',HOSTNAME:'attacker',LANG:'en_US.UTF-8',PATH:'/opt/ctf/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',PWD:'/home/attacker',TERM:'xterm-256color'},
+  dumper:{USER:'dumper',HOME:'/home/dumper',SHELL:'/bin/bash',HOSTNAME:'dumper',LANG:'en_US.UTF-8',PATH:'/opt/ctf/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',PWD:'/home/dumper',TERM:'xterm-256color'}
+};
+const fs=()=>FS[A.box], env=()=>ENV[A.box];
+
+/* path helpers */
+function normPath(p){
+  if(!p) p='.';
+  if(p[0]==='~') p=env().HOME+p.slice(1);
+  if(p[0]!=='/') p=CWD[A.box]+'/'+p;
+  const out=[]; p.split('/').forEach(seg=>{ if(seg===''||seg==='.')return; if(seg==='..'){out.pop();} else out.push(seg); });
+  return '/'+out.join('/');
+}
+function getNode(abs){ return getNodeB(A.box,abs); }
+function normPathB(box,p){ if(!p)p='.'; if(p[0]==='~')p=ENV[box].HOME+p.slice(1); if(p[0]!=='/')p=CWD[box]+'/'+p; const out=[]; p.split('/').forEach(seg=>{if(seg===''||seg==='.')return;if(seg==='..')out.pop();else out.push(seg);}); return '/'+out.join('/'); }
+function getNodeB(box,abs){ if(abs==='/')return FS[box].root; let n=FS[box].root; for(const seg of abs.split('/')){ if(!seg)continue; if(n.t!=='d'||!n.ch[seg])return null; n=n.ch[seg]; } return n; }
+function writeFileB(box,abs,content){ const i=abs.lastIndexOf('/'); const dir=abs.slice(0,i)||'/', base=abs.slice(i+1); const d=getNodeB(box,dir); if(!d||d.t!=='d')return false; d.ch[base]=F(content); return true; }
+function parseLoc(tok){ if(tok.includes(':')&&tok[0]!=='/'){ const i=tok.indexOf(':'); const h=tok.slice(0,i), path=tok.slice(i+1); const box=/dumper|10\.13\.37\.20/.test(h)?'dumper':/attacker|10\.13\.37\.30/.test(h)?'attacker':A.box; return {box,path}; } return {box:A.box,path:tok}; }
+function parentOf(abs){ const i=abs.lastIndexOf('/'); return {dir:abs.slice(0,i)||'/', base:abs.slice(i+1)}; }
+function ensureNode(abs){ return getNode(abs); }
+function writeFile(abs,content){ const {dir,base}=parentOf(abs); const d=getNode(dir); if(!d||d.t!=='d')return false; d.ch[base]=F(content); return true; }
+function listing(abs){ const n=getNode(abs); if(!n)return null; return n; }
+
+/* =================== terminal plumbing =================== */
+const term=document.getElementById('term'), cmd=document.getElementById('cmd'), ps1=document.getElementById('ps1');
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function out(html,cls){const d=document.createElement('div');d.className='line'+(cls?' '+cls:'');d.innerHTML=html;term.appendChild(d);term.scrollTop=term.scrollHeight;}
+function shortPath(){ const h=env().HOME, p=CWD[A.box]; return p===h?'~':(p.startsWith(h+'/')?'~'+p.slice(h.length):p); }
+function echoCmd(line){ out('<span class="host'+(A.box==='dumper'?' x':'')+'" style="color:'+(A.box==='dumper'?'var(--cyan)':'var(--green)')+'">'+A.box+'</span><span class="d">:'+esc(shortPath())+'$</span> '+esc(line)); }
+function setPS1(){ if(A.mode==='ami'){ ps1.innerHTML='<span class="mode">ami</span> <span class="host'+(A.box==='dumper'?' dumper':'')+'">'+A.box+'</span><span class="path">:&gt;</span>'; }
+  else ps1.innerHTML='<span class="host'+(A.box==='dumper'?' dumper':'')+'">'+A.box+'</span><span class="path">:'+esc(shortPath())+'$</span>'; }
+async function sha256(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const b64d=s=>{try{return atob(s)}catch(e){return''}};
+
+let HIST=[],hp=0;
+cmd.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){const v=cmd.value;cmd.value='';if(v.trim()){HIST.push(v);hp=HIST.length;}run(v);}
+  else if(e.key==='ArrowUp'){if(hp>0){hp--;cmd.value=HIST[hp]||'';}e.preventDefault();}
+  else if(e.key==='ArrowDown'){if(hp<HIST.length){hp++;cmd.value=HIST[hp]||'';}e.preventDefault();}
+});
+
+/* =================== AMI sub-mode =================== */
+function amiLine(raw){ const line=raw.trim(); echoCmd(raw);
+  if(/^(exit|quit|logoff)$/i.test(line)){A.mode=null;A.ami={};setPS1();out('connection closed by foreign host.','d');return;}
+  if(line===''){submitAmi();return;}
+  const m=line.match(/^([A-Za-z]+)\s*:\s*(.*)$/); if(!m){out('invalid AMI line (expect "Key: value", blank line submits)','r');return;}
+  A.ami[m[1].toLowerCase()]=m[2];
+}
+function submitAmi(){ const a=A.ami, action=(a.action||'').toLowerCase();
+  if(!A.ami._authed && action!=='login'){out('Response: Error','r');out('Message: Authentication Required','r');A.ami={_authed:false};return;}
+  if(action==='login'){ if(a.username===DATA.ami.user&&a.secret===DATA.ami.secret){A.ami={_authed:true};out('Response: Success','g');out('Message: Authentication accepted','g');out('Event: FullyBooted','d');}else{A.ami={_authed:false};out('Response: Error','r');out('Message: Authentication failed','r');}return;}
+  if(action==='events'){A.ami={_authed:true};out('Response: Success','d');out('Message: Waiting for Events...','d');
+    setTimeout(()=>{if(A.mode!=='ami')return;out('Event: UserEvent','c');out('UserEvent: CtfBeacon','c');out('Channel: Local/announce@ctf-00000001;2','d');out('Payload: '+b64d(DATA.flags.cti.b64),'a');},1600);return;}
+  if(action==='ping'){A.ami={_authed:true};out('Response: Success','d');out('Ping: Pong','d');return;}
+  out('Response: Error','r');out('Message: Invalid/Unknown Manager Action: '+(a.action||'(none)'),'r');A.ami={_authed:true};
+}
+
+/* =================== io + pipeline =================== */
+function termIO(){ return { write:(t,cls)=>{ String(t).split('\n').forEach(l=>out(esc(l),cls)); }, buf:null }; }
+function capIO(){ const buf=[]; return { write:(t)=>{ String(t).split('\n').forEach(l=>buf.push(l)); }, buf }; }
+function mkIO(capture){ return capture?capIO():termIO(); }
+
+/* tokenizer with quotes */
+function tokenize(str){ const t=[]; let cur='',q=null,i=0;
+  for(;i<str.length;i++){ const c=str[i];
+    if(q){ if(c===q)q=null; else cur+=c; }
+    else if(c==='"'||c==="'"){ q=c; }
+    else if(/\s/.test(c)){ if(cur){t.push(cur);cur='';} }
+    else if(c==='|'||c==='>'){ if(cur){t.push(cur);cur='';} if(c==='>'&&str[i+1]==='>'){t.push('>>');i++;} else t.push(c); }
+    else cur+=c; }
+  if(cur)t.push(cur); return t;
+}
+
+function manText(t){ const docs={
+  nmap:['Network/version scanner. The sip-methods NSE sends OPTIONS and reports allowed methods and the Server/User-Agent banner.','https://nmap.org/nsedoc/scripts/sip-methods.html'],
+  svmap:['SIPVicious scanner: find SIP devices on a range, print their User-Agent.','https://github.com/EnableSecurity/sipvicious'],
+  svwar:['SIPVicious extension enumerator: which extensions exist and whether they need auth.','https://github.com/EnableSecurity/sipvicious'],
+  svcrack:['SIPVicious online SIP digest password cracker.','https://github.com/EnableSecurity/sipvicious'],
+  nc:['Netcat — raw TCP/UDP sockets. Asterisk AMI is a line-based cleartext protocol on TCP/5038.','https://docs.asterisk.org/Configuration/Interfaces/Asterisk-Manager-Interface-AMI/'],
+  tcpdump:['libpcap capture. On a hub you see traffic you are not addressed to; -w writes a pcap.','https://www.tcpdump.org/manpages/tcpdump.1.html'],
+  tshark:['CLI Wireshark. Read a pcap, filter sip/sdp/rtp. SDES carries the SRTP key in the SDP a=crypto line.','https://www.wireshark.org/docs/man-pages/tshark.html'],
+  'srtp-decrypt':['Decrypt SRTP given the master key. SDES hands you that key in cleartext SDP (RFC 4568).','https://datatracker.ietf.org/doc/html/rfc4568'],
+  'rtp-extract':['Pull RTP from a (decrypted) pcap and decode PCMU to WAV.','https://www.wireshark.org/docs/man-pages/tshark.html'],
+  transcribe:['Local offline speech-to-text (whisper.cpp).','https://github.com/ggerganov/whisper.cpp'],
+  arpspoof:['Poison ARP caches to get on-path between two hosts on the segment.','https://su-root.co.uk/2016/06/arp-spoofing/'],
+  'dtls-mitm':['DTLS-SRTP MITM proxy. DTLS-SRTP (RFC 5763) ties trust to the a=fingerprint in cleartext SIP — rewrite it and terminate DTLS on both legs.','https://datatracker.ietf.org/doc/html/rfc5763'],
+  hashcat:['Password recovery. Mode 11400 = SIP digest authentication.','https://hashcat.net/wiki/doku.php?id=example_hashes'],
+  sipexer:['Modern SIP CLI: craft/send SIP requests (OPTIONS, MESSAGE, INVITE, REGISTER...).','https://github.com/miconda/sipexer']};
+  return docs[t];
+}
+
+/* =================== commands =================== */
+const C={};  // name -> fn(args, io)
+function reqBox(host,io){ if(A.box!==host){io.write(host==='dumper'?'this runs on the dumper — ssh dumper first':'switch back: ssh attacker','r');return false;} return true; }
+function findPcap(name){ for(const p of [CWD[A.box]+'/'+name, env().HOME+'/captures/'+name, '/var/captures/'+name]){ if(getNode(p))return p; } return null; }
+
+/* --- filesystem / shell builtins --- */
+C.pwd=(a,io)=>io.write(CWD[A.box]);
+C.cd=(a,io)=>{ const t=a[0]||env().HOME; const abs=normPath(t); const n=getNode(abs);
+  if(!n){io.write('cd: '+t+': No such file or directory','r');return;} if(n.t!=='d'){io.write('cd: '+t+': Not a directory','r');return;}
+  CWD[A.box]=abs; env().PWD=abs; setPS1(); };
+C.ls=(a,io)=>{ const flags=a.filter(x=>x[0]==='-').join(''); const paths=a.filter(x=>x[0]!=='-'); const long=flags.includes('l'), all=flags.includes('a');
+  const targets=paths.length?paths:['.'];
+  targets.forEach((t,ti)=>{ const abs=normPath(t); const n=getNode(abs);
+    if(!n){io.write('ls: cannot access \''+t+'\': No such file or directory','r');return;}
+    if(targets.length>1)io.write(t+':');
+    if(n.t==='f'){ io.write(long?fmtLong(parentOf(abs).base,n):parentOf(abs).base); }
+    else{ let names=Object.keys(n.ch).sort(); if(all)names=['.','..'].concat(names);
+      if(long){ names.forEach(nm=>{ const node=nm==='.'||nm==='..'?D({}):n.ch[nm]; io.write(fmtLong(nm,node)); }); }
+      else io.write(names.map(nm=>{ const node=n.ch[nm]; return node&&node.t==='d'?nm+'/':nm; }).join('  ')); }
+    if(targets.length>1&&ti<targets.length-1)io.write(''); });
+};
+function fmtLong(name,node){ const dir=node.t==='d'; const x=node.x; const perm=(dir?'drwxr-xr-x':(x?'-rwxr-xr-x':'-rw-r--r--')); const sz=dir?4096:(node.c?node.c.length:0); const nm=dir?name+'/':name;
+  return perm+'  1 '+A.box+' '+A.box+String(sz).padStart(7)+' Dec  9 20:14 '+nm; }
+C.cat=(a,io)=>{ if(!a.length){ (io.stdin||[]).forEach(l=>io.write(l)); return; }
+  a.forEach(t=>{ const abs=normPath(t); const n=getNode(abs); if(!n){io.write('cat: '+t+': No such file or directory','r');return;} if(n.t==='d'){io.write('cat: '+t+': Is a directory','r');return;}
+    if(isBinary(abs)){io.write('cat: '+t+': binary file — try: strings '+t+' | grep crypto   (or tshark -r '+t+')','a');return;}
+    (n.c||'').replace(/\n$/,'').split('\n').forEach(l=>io.write(l)); }); };
+C.head=(a,io)=>lineSlice(a,io,true); C.tail=(a,io)=>lineSlice(a,io,false); C.less=C.cat; C.more=C.cat;
+function lineSlice(a,io,head){ let n=10; const f=a.filter(x=>{const m=x.match(/^-n?(\d+)$/);if(m){n=+m[1];return false;}return x!=='-n';}); let lines;
+  if(f.length){const abs=normPath(f[0]);const node=getNode(abs);if(!node||node.t!=='f'){io.write((head?'head':'tail')+': '+f[0]+': No such file','r');return;}lines=(node.c||'').replace(/\n$/,'').split('\n');}
+  else lines=io.stdin||[]; (head?lines.slice(0,n):lines.slice(-n)).forEach(l=>io.write(l)); }
+C.grep=(a,io)=>{ const flags=a.filter(x=>x[0]==='-').join(''); const rest=a.filter(x=>x[0]!=='-'); const ci=flags.includes('i'), inv=flags.includes('v'); const pat=rest.shift()||'';
+  let re; try{re=new RegExp(pat,ci?'i':'');}catch(e){re=new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),ci?'i':'');}
+  let lines=[]; if(rest.length){ rest.forEach(t=>{const n=getNode(normPath(t)); if(n&&n.t==='f')lines=lines.concat((n.c||'').replace(/\n$/,'').split('\n'));}); } else lines=io.stdin||[];
+  lines.forEach(l=>{ const hit=re.test(l); if(hit!==inv && (hit||inv)){ io.write(l); } }); };
+C.find=(a,io)=>{ const start=normPath(a[0]&&a[0][0]!=='-'?a[0]:'.'); const ni=a.indexOf('-name'); const pat=ni>=0?a[ni+1]:null;
+  const re=pat?new RegExp('^'+pat.replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$'):null;
+  (function walk(abs){ const n=getNode(abs); if(!n)return; const base=parentOf(abs).base||'/'; if(!re||re.test(base))io.write(abs); if(n.t==='d')Object.keys(n.ch).sort().forEach(k=>walk(abs==='/'?'/'+k:abs+'/'+k)); })(start); };
+C.file=(a,io)=>{ a.forEach(t=>{const abs=normPath(t);const n=getNode(abs);if(!n){io.write(t+': cannot open','r');return;}
+  io.write(t+': '+(n.t==='d'?'directory':(abs.endsWith('.pcap')?'pcap capture file (tcpdump)':(abs.endsWith('.wav')?'RIFF (little-endian) WAVE audio, ITU G.711 mu-law':(n.x?'POSIX shell script, ASCII text executable':'ASCII text'))))); }); };
+C.strings=(a,io)=>{ const t=a.find(x=>x[0]!=='-'); if(!t){io.write('usage: strings <file>','d');return;} const abs=normPath(t); const n=getNode(abs); if(!n){io.write('strings: '+t+': No such file','r');return;}
+  if(abs.endsWith('.pcap')){ SIP_STRINGS.forEach(l=>io.write(l)); return; }
+  (n.c||'').replace(/\n$/,'').split('\n').forEach(l=>io.write(l)); };
+C.xxd=(a,io)=>{ const t=a.find(x=>x[0]!=='-'); const abs=t?normPath(t):null; const n=abs?getNode(abs):null; const src=n?(n.c||''):(io.stdin||[]).join('\n');
+  const bytes=src.slice(0,128); let o=''; for(let i=0;i<bytes.length;i+=16){ const chunk=bytes.slice(i,i+16); let hex='',asc=''; for(let j=0;j<16;j++){ if(j<chunk.length){const b=chunk.charCodeAt(j);hex+=b.toString(16).padStart(2,'0');asc+=(b>=32&&b<127)?chunk[j]:'.';}else hex+='  '; if(j%2)hex+=' '; } io.write(i.toString(16).padStart(8,'0')+': '+hex+' '+asc); } };
+C.hexdump=C.xxd;
+C.mkdir=(a,io)=>{ a.filter(x=>x[0]!=='-').forEach(t=>{const abs=normPath(t);const {dir,base}=parentOf(abs);const d=getNode(dir);if(!d||d.t!=='d'){io.write('mkdir: cannot create \''+t+'\'','r');return;}if(d.ch[base]){io.write('mkdir: cannot create \''+t+'\': File exists','r');return;}d.ch[base]=D({});}); };
+C.touch=(a,io)=>{ a.forEach(t=>{const abs=normPath(t);if(!getNode(abs))writeFile(abs,'');}); };
+C.rm=(a,io)=>{ a.filter(x=>x[0]!=='-').forEach(t=>{const abs=normPath(t);const {dir,base}=parentOf(abs);const d=getNode(dir);if(d&&d.ch[base])delete d.ch[base];else io.write('rm: cannot remove \''+t+'\': No such file or directory','r');}); };
+C.cp=(a,io)=>{ const f=a.filter(x=>x[0]!=='-'); if(f.length<2){io.write('usage: cp SRC DST','d');return;} const s=getNode(normPath(f[0])); if(!s){io.write('cp: '+f[0]+': No such file','r');return;} let dst=normPath(f[1]); const dn=getNode(dst); if(dn&&dn.t==='d')dst=dst+'/'+parentOf(normPath(f[0])).base; const {dir,base}=parentOf(dst); const d=getNode(dir); if(d)d.ch[base]=JSON.parse(JSON.stringify(s)); };
+C.mv=(a,io)=>{ const f=a.filter(x=>x[0]!=='-'); if(f.length<2){io.write('usage: mv SRC DST','d');return;} C.cp(f,io); C.rm([f[0]],io); };
+C.echo=(a,io)=>io.write(a.join(' '));
+C.clear=()=>{term.innerHTML='';};
+C.whoami=(a,io)=>io.write(A.box);
+C.id=(a,io)=>io.write('uid=1000('+A.box+') gid=1000('+A.box+') groups=1000('+A.box+'),27(sudo),'+(A.box==='attacker'?'metasploit':'pcap'));
+C.uname=(a,io)=>{ io.write(a.includes('-a')?fs().uname:(a.includes('-r')?fs().uname.split(' ')[2]:'Linux')); };
+C.hostname=(a,io)=>io.write(A.box);
+C.env=(a,io)=>{ Object.entries(env()).forEach(([k,v])=>io.write(k+'='+v)); };
+C.export=(a,io)=>{ a.forEach(kv=>{const m=kv.match(/^(\w+)=(.*)$/);if(m)env()[m[1]]=m[2];}); };
+C.printenv=(a,io)=>{ if(a[0])io.write(env()[a[0]]||''); else C.env(a,io); };
+C.history=(a,io)=>{ HIST.forEach((h,i)=>io.write(String(i+1).padStart(4)+'  '+h)); };
+C.which=(a,io)=>{ a.forEach(n=>{ const paths=['/opt/ctf/tools/'+n,'/usr/bin/'+n,'/bin/'+n,'/usr/sbin/'+n,'/sbin/'+n]; const hit=paths.find(p=>getNode(p)); io.write(hit|| n+': not found'); }); };
+C.date=(a,io)=>io.write(new Date().toString());
+C.df=(a,io)=>{io.write('Filesystem     1K-blocks    Used Available Use% Mounted on');io.write('/dev/vda1        8123456 2104992   5584104  28% /');};
+C.ps=(a,io)=>{ io.write('  PID TTY          TIME CMD');
+  const base=[['1','?','/sbin/init'],['421','?','/lib/systemd/systemd-journald'],['召','?','']];
+  const list=A.box==='dumper'?[['1','?','/sbin/init'],['512','?','systemd-networkd'],['880','?','dhclient eth0'],['1337','pts/0','-bash'],['1412','pts/0','ps']]
+    :[['1','?','/sbin/init'],['540','?','NetworkManager'],['902','?','dbus-daemon'],['1337','pts/0','-bash'],['1490','pts/0','ps']];
+  list.forEach(r=>io.write(r[0].padStart(5)+' '+r[1].padEnd(8)+' 00:00:00 '+r[2])); };
+C.top=C.ps;
+C.ss=(a,io)=>{ io.write('Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port');
+  io.write('tcp   LISTEN 0      128    0.0.0.0:22         0.0.0.0:*');
+  if(A.box==='dumper')io.write('udp   UNCONN 0      0      0.0.0.0:bootpc     0.0.0.0:*');
+  io.write('# the PBX (10.13.37.10) exposes sip/5060 udp, ami/5038 tcp, ari/8088 tcp — scan it, it is not local'); };
+C.netstat=C.ss;
+C.ip=(a,io)=>{ if(a[0]==='a'||a[0]==='addr'||!a.length){ io.write('1: lo: <LOOPBACK,UP> mtu 65536'); io.write('    inet 127.0.0.1/8 scope host lo');
+    io.write('2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500'); io.write('    link/ether '+fs().mac+' brd ff:ff:ff:ff:ff:ff'); io.write('    inet '+fs().ip+'/24 brd 10.13.37.255 scope global eth0'); }
+  else if(a[0]==='r'||a[0]==='route'){ io.write('default via 10.13.37.1 dev eth0 (no route in lab mode)'); io.write('10.13.37.0/24 dev eth0 proto kernel scope link src '+fs().ip); }
+  else io.write('Usage: ip [ a | route ]'); };
+C.ifconfig=(a,io)=>{ io.write('eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500'); io.write('        inet '+fs().ip+'  netmask 255.255.255.0  broadcast 10.13.37.255'); io.write('        ether '+fs().mac+'  txqueuelen 1000  (Ethernet)'); io.write('lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536'); io.write('        inet 127.0.0.1  netmask 255.0.0.0'); };
+C.ping=(a,io)=>{ const h=a.find(x=>x[0]!=='-'); if(!h){io.write('usage: ping <host>','d');return;} if(/10\.13\.37\.(10|20|30)/.test(h)||/target|dumper|attacker/.test(h)){ for(let i=0;i<3;i++)io.write('64 bytes from '+h+': icmp_seq='+(i+1)+' ttl=64 time=0.3'+i+' ms'); } else io.write('ping: '+h+': Network is unreachable (isolated hub)','d'); };
+C.sudo=(a,io)=>{ if(!a.length){io.write('usage: sudo <command>','d');return;} run(a.join(' ')); };
+C.man=(a,io)=>{ const t=a[0]||''; const d=manText(t); if(d){io.write(d[0],'d');io.write('docs: '+d[1],'c');} else if(C[t]){io.write(t+': shell builtin / coreutil. Use --help conventions; this is a simulated box.','d');} else io.write('No manual entry for '+t,'r'); };
+C.help=(a,io)=>{ io.write('This is a simulated Kali/Debian box, not a walkthrough.','m');
+  io.write('shell: ls cd pwd cat head tail grep find file strings xxd mkdir touch rm cp mv echo env export history which ps ss ip ifconfig id uname ping clear','d');
+  io.write('recon: /opt/ctf/tools (nmap svmap svwar svcrack tcpdump tshark srtp-decrypt rtp-extract transcribe arpspoof dtls-mitm hashcat sipexer)','d');
+  io.write('meta:  objectives · man <tool> · ssh dumper|attacker · submit FLAG{...}','d');
+  io.write('Pipes and > redirection work: e.g.  strings ~/captures/lab.pcap | grep crypto','d'); };
+C.objectives=(a,io)=>OBJ.forEach(o=>io.write('  ['+(S.solved[o.id]?'x':' ')+'] '+o.n+'. '+o.t+' — '+o.s));
+C.reset=(a,io)=>{S.solved={};saveState();renderLadder();updateChips();io.write('practice progress cleared.');};
+C.ssh=(a,io)=>{ const t=a[a.length-1]; const host=/dumper/.test(t)?'dumper':(/attacker/.test(t)?'attacker':null);
+  if(!host){io.write('usage: ssh dumper | ssh attacker','r');return;} A.box=host; setPS1(); io.write('Linux '+host+' '+fs().uname.split(' ')[2]+'  (hub 10.13.37.0/24)','d'); io.write('Last login: Tue Dec  9 20:14 from 10.13.37.'+(host==='dumper'?'30':'20'),'d'); };
+
+/* --- CTF tools --- */
+C.nmap=(a,io)=>{ const s=a.join(' '); if(!/10\.13\.37\.10/.test(s)){io.write('Usage: nmap -sU -p 5060 --script sip-methods <host>','d');return;}
+  if(!/sip-methods/.test(s)||!/-p\s*5060/.test(s)||!/-sU/.test(s)){io.write('Nmap scan report for 10.13.37.10');io.write('Note: SIP is UDP/5060. Try -sU -p 5060 --script sip-methods.','d');return;}
+  io.write('Starting Nmap 7.94 ( https://nmap.org )'); io.write('Nmap scan report for target (10.13.37.10)'); io.write('PORT     STATE SERVICE'); io.write('5060/udp open  sip','g');
+  io.write('| sip-methods:'); io.write('|   Allow: INVITE, ACK, CANCEL, OPTIONS, BYE, REGISTER, MESSAGE, SUBSCRIBE');
+  io.write('|_  Server: '+DATA.sip.server_banner+' / '+b64d(DATA.flags.recon.b64),'a'); io.write('MAC Address: 52:54:00:13:37:10'); };
+C.svmap=(a,io)=>{ if(!a.length){io.write('usage: svmap <cidr|host>','d');return;} io.write('| SIP Device  | User Agent                        | Fingerprint |'); io.write('------------------------------------------------------------------'); io.write('| 10.13.37.10 | '+DATA.sip.server_banner+' | disabled    |','g'); };
+C.svwar=(a,io)=>{ if(!/10\.13\.37\.10/.test(a.join(' '))){io.write('usage: svwar -e<range> <host>','d');return;} io.write('| Extension | Authentication |'); DATA.sip.extensions.forEach(e=>io.write('| '+e.ext+'       | '+e.auth+'   |  ('+e.note+')')); };
+C.svcrack=(a,io)=>{ const s=a.join(' '); if(!/-u\s*12[01]/.test(s)||!/10\.13\.37\.10/.test(s)){io.write('usage: svcrack -u<ext> -d <wordlist> <host>','d');return;} io.write('(online SIP digest brute. For 121 you can also crack offline from a captured REGISTER: hashcat -m 11400)','d'); };
+C.tcpdump=(a,io)=>{ if(!reqBox('dumper',io))return; const s=a.join(' '); const m=s.match(/-w\s+(\S+)/); if(!m){io.write('usage: tcpdump -i eth0 -w <file>','d');return;}
+  io.write('tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes','d'); io.write('(the lab places two secure calls on a timer: 120->700 SDES, 121->701 DTLS)','d');
+  const fn=m[1]; const abs=normPath(fn.includes('/')?fn:'/var/captures/'+fn);
+  setTimeout(()=>{ writeFile(abs,SIP_STRINGS.join('\n')); writeFile('/var/captures/lab.pcap',SIP_STRINGS.join('\n'));
+    out('1842 packets captured','d'); out('1842 packets received by filter','d'); out('wrote '+abs+'  (SIP + SRTP, 2 calls)','g'); out('move it to the attacker to crack:  scp '+abs.replace('/var/captures/','ctf@dumper:/var/captures/')+' ~/captures/','d'); },900); };
+C.scp=(a,io)=>{ const f=a.filter(x=>x[0]!=='-'); if(f.length<2){io.write('usage: scp [user@]host:SRC DST   (e.g. scp ctf@dumper:/var/captures/lab.pcap ~/captures/)','d');return;}
+  const s=parseLoc(f[0]), d=parseLoc(f[1]); const srcAbs=normPathB(s.box,s.path); const sn=getNodeB(s.box,srcAbs);
+  if(!sn||sn.t!=='f'){io.write('scp: '+f[0]+': No such file or directory (capture on the dumper first)','r');return;}
+  const base=srcAbs.split('/').pop(); let dstAbs=normPathB(d.box,d.path); const dn=getNodeB(d.box,dstAbs); if(dn&&dn.t==='d')dstAbs=dstAbs.replace(/\/$/,'')+'/'+base;
+  if(!writeFileB(d.box,dstAbs,sn.c)){io.write('scp: '+f[1]+': No such directory on '+d.box,'r');return;}
+  io.write(base+'                                100% 1712KB   1.7MB/s   00:01','g'); };
+C.tshark=(a,io)=>{ const s=a.join(' '); const m=s.match(/-r\s+(\S+)/); if(!m){io.write('usage: tshark -r <pcap> -Y "sip||sdp"','d');return;}
+  const p=findPcap(m[1].split('/').pop()); if(!p){io.write('tshark: '+m[1]+': No such file or directory','r');io.write('(capture on the dumper, then scp it here)','d');return;}
+  io.write('  120 → 700  INVITE   SDP offer: RTP/SAVP','c'); io.write('    m=audio 10000 RTP/SAVP 0'); io.write('    a=rtpmap:0 PCMU/8000');
+  io.write('    a=crypto:1 '+DATA.calls.sdes.crypto_suite+' inline:'+DATA.calls.sdes.inline_key,'a');
+  io.write('  121 → 701  INVITE   SDP offer: RTP/SAVPF','c'); io.write('    a=setup:actpass'); io.write('    a=fingerprint:'+DATA.calls.dtls.fingerprint,'d'); io.write('    (no key in the 701 SDP — DTLS negotiates it inside the handshake)','d');
+  io.write('  120 → 700  MESSAGE  Content-Type: text/plain  body="UNLOCK"','c');
+  // make the 121 REGISTER digest available as a file (realistic: lifted from the capture)
+  writeFile('/home/attacker/sip121.hash', DATA.sip_digest_hash_121+'\n'); if(A.box==='attacker'&&!getNode(CWD[A.box]+'/sip121.hash')){} };
+C['srtp-decrypt']=(a,io)=>{ const s=a.join(' '); const pm=s.match(/--pcap\s+(\S+)/); const km=s.match(/--key\s+(\S+)/);
+  if(!pm){io.write('usage: srtp-decrypt --pcap <file> --key <inline-b64> [--out out.pcap]','d');return;}
+  const p=findPcap(pm[1].split('/').pop()); if(!p){io.write('srtp-decrypt: '+pm[1]+': No such file','r');return;}
+  if(!km){io.write('srtp-decrypt: missing --key. The SDES master key is in the SDP a=crypto line.','d');io.write('hint: tshark -r '+pm[1]+' -Y sdp   (or: strings '+pm[1]+' | grep crypto)','d');return;}
+  if(km[1]===DATA.calls.sdes.inline_key){ const out=(s.match(/--out\s+(\S+)/)||[])[1]||'sdes.pcap'; writeFile(normPath(out),'[decrypted RTP PCMU 120->700]\n');
+    io.write('[*] stream 120->700 (ssrc 0x1a2b3c4d): SDES master key loaded','d'); io.write('[+] AES_CM_128_HMAC_SHA1_80 auth OK — wrote '+out,'g'); }
+  else io.write('[-] key rejected: SRTP auth failed (wrong master key)','r'); };
+C['rtp-extract']=(a,io)=>{ const t=a.find(x=>x[0]!=='-')||'sdes.pcap'; const n=getNode(normPath(t)); if(!n){io.write('rtp-extract: '+t+': no such file (decrypt the SDES stream first)','r');return;}
+  const out=(a.join(' ').match(/--out\s+(\S+)/)||[])[1]||'stream-0.wav'; writeFile(normPath(out),'RIFF....WAVEfmt G711u....[6.2s audio]'); io.write('decoding RTP PCMU/8000 → '+out+'  (6.2s)','g'); };
+C.transcribe=(a,io)=>{ const t=a.find(x=>x[0]!=='-'); if(!t){io.write('usage: transcribe <wav>','d');return;} const n=getNode(normPath(t)); if(!n){io.write('transcribe: '+t+': no such file','r');return;}
+  io.write('whisper.cpp (base.en, local, no network) ...','d'); io.write('> "the flag is '+b64d(DATA.flags.sdes.b64)+'"','a'); };
+C.arpspoof=(a,io)=>{ if(!reqBox('attacker',io))return; const s=a.join(' '); if(!/-t\s*10\.13\.37\./.test(s)){io.write('usage: arpspoof -i eth0 -t <victim> <peer>','d');return;}
+  A.onpath=true; io.write('52:54:00:13:37:30 is-at (spoofed) ... poisoning both legs on the hub','d'); io.write('(you are on-path. forward packets or you blackhole the call)','d'); };
+C.sysctl=(a,io)=>{ if(/net\.ipv4\.ip_forward=1/.test(a.join(' '))){A.ipfwd=true;writeFile('/proc/sys/net/ipv4/ip_forward','1\n');io.write('net.ipv4.ip_forward = 1');} else io.write('try: sysctl -w net.ipv4.ip_forward=1','d'); };
+C.iptables=(a,io)=>{ if(/REDIRECT|DNAT|NFQUEUE/.test(a.join(' '))){A.redirect=true;io.write('(media redirected to your proxy)','d');} else io.write('',''); };
+C['dtls-mitm']=(a,io)=>{ if(!reqBox('attacker',io))return;
+  if(!A.onpath){io.write('dtls-mitm: not on-path. arpspoof the two legs first.','r');return;}
+  if(!A.ipfwd||!A.redirect){io.write('dtls-mitm: enable ip_forward=1 and redirect the media to the proxy first.','r');return;}
+  io.write('DTLS-SRTP MITM proxy up on both legs','d'); io.write('[*] 121 leg: offered our cert; a=fingerprint rewritten in the cleartext SDP','d'); io.write('[*] target dtls_verify=no → our fingerprint accepted','d'); io.write('[+] DTLS handshake terminated on both legs — SRTP keys in hand','g'); io.write('[+] 121→701 media decrypted. spoken: '+b64d(DATA.flags.dtls.b64),'a'); };
+C.hashcat=(a,io)=>{ if(!reqBox('attacker',io))return; const s=a.join(' '); if(!/-m\s*11400/.test(s)||!/sip121\.hash/.test(s)){io.write('usage: hashcat -m 11400 <hashfile> <wordlist>','d');io.write('(mode 11400 = SIP digest. grab ext 121 REGISTER from the capture: tshark reveals it → ~/sip121.hash)','d');return;}
+  if(!getNode('/home/attacker/sip121.hash')||!getNode('/home/attacker/sip121.hash').c){io.write('hashcat: sip121.hash is empty — analyse the capture first (tshark) to lift the 121 REGISTER digest','r');return;}
+  io.write('hashcat (v6.2.6) starting... mode 11400 (SIP digest authentication)','d'); setTimeout(()=>{A.crack121=true;out('121...:'+DATA.dtls_cracked_secret,'g');out('Recovered......: 1/1 (100.00%)','d');out('now register as a 2nd contact for 121 and dial 701 over your own DTLS leg: sipexer -mt REGISTER / INVITE','d');},800); };
+C.sipexer=(a,io)=>{ const s=a.join(' ');
+  if(/-mt\s*MESSAGE/i.test(s)){ if(!/-mb\s*UNLOCK/i.test(s)){io.write('SIP/2.0 202 Accepted  (no action — the body was not the magic word you saw in the capture)','d');return;} io.write('SIP/2.0 200 OK','g'); io.write('(reply body) '+b64d(DATA.flags.replay.b64),'a'); return; }
+  if(/-mt\s*(REGISTER|INVITE)/i.test(s)){ if(!A.crack121){io.write('SIP/2.0 401 Unauthorized  (you need ext 121 secret — crack it first)','r');return;} io.write('SIP/2.0 200 OK  — registered as 121 (2nd contact); INVITE 701 over your DTLS leg','g'); io.write('[+] media: '+b64d(DATA.flags.dtls.b64),'a'); return; }
+  io.write('usage: sipexer -mt <METHOD> [-mb <body>] sip:<host>','d'); };
+
+C.submit=async(a,io)=>{ const f=(a[0]||'').trim(); if(!/^FLAG\{.*\}$/.test(f)){io.write('usage: submit FLAG{...}','d');return;}
+  const h=await sha256(f); const o=OBJ.find(x=>DATA.flags[x.id].sha256===h); if(!o){io.write('✗ not a valid flag.','r');return;}
+  if(S.solved[o.id]){io.write('already recorded: '+o.t,'d');return;} S.solved[o.id]=true; saveState(); renderLadder(); updateChips();
+  io.write('✓ '+o.t+' recorded (practice). '+(OBJ.every(x=>S.solved[x.id])?'all five — now earn the points on the real lab.':''),'ok'); };
+
+/* aliases */
+C.ll=(a,io)=>C.ls(['-la'].concat(a),io); C.ncat=null; C.nano=(a,io)=>io.write('(editor not available in the sim — use cat/strings)','d'); C.vi=C.nano;
+C.python3=(a,io)=>io.write('(python repl not available in the sim)','d'); C.curl=(a,io)=>io.write('curl: isolated hub, no upstream network','d'); C.wget=C.curl;
+
+/* nc (AMI) */
+C.nc=(a,io)=>{ const f=a.filter(x=>x[0]!=='-'); const host=f[0],port=f[1]; if(!host||!port){io.write('usage: nc <host> <port>','d');return;}
+  if(host==='10.13.37.10'&&port==='5038'){A.mode='ami';A.ami={};setPS1();io.write(DATA.ami.banner,'c');io.write('(raw AMI. speak the protocol: an Action block, then a blank line. "exit" to quit.)','d');return;}
+  if(host==='10.13.37.10'&&port==='5060'){io.write('(SIP is UDP — nc TCP will not help; use nmap/svmap/sipexer)','d');return;}
+  io.write('nc: connect to '+host+' port '+port+' (tcp) failed: Connection refused','r'); };
+
+/* =================== pipeline executor =================== */
+async function runStage(tokens, stdin, isLast){
+  let redir=null, redirApp=false; const args=[]; for(let i=0;i<tokens.length;i++){ if(tokens[i]==='>'||tokens[i]==='>>'){ redirApp=tokens[i]==='>>'; redir=tokens[i+1]; i++; } else args.push(tokens[i]); }
+  const name=args.shift(); if(!name) return {buf:stdin||[]};
+  const fn=C[name];
+  const capture = !!redir || !isLast;   // only the final stage (with no redirect) writes straight to the terminal
+  const io = capture?capIO():termIO(); io.stdin = stdin||null;
+  if(typeof fn==='function'){ try{ await fn(args,io); }catch(e){ io.write('error: '+e.message,'r'); } }
+  else if(fn===null){ io.write(name+': not available in the sim','d'); }
+  else io.write(name+': command not found','r');
+  if(redir){ const abs=normPath(redir); const prev=redirApp&&getNode(abs)?getNode(abs).c:''; writeFile(abs,(prev?prev+'\n':'')+io.buf.join('\n')); return {buf:[]}; }
+  return {buf: capture?io.buf:null};
+}
+
+async function run(raw){
+  const line=raw.replace(/\s+$/,'');
+  if(A.mode==='ami'){ amiLine(raw); return; }
+  if(!line.trim()){ return; }
+  echoCmd(line);
+  const toks=tokenize(line.trim());
+  const stages=[]; let cur=[]; toks.forEach(t=>{ if(t==='|'){stages.push(cur);cur=[];} else cur.push(t); }); stages.push(cur);
+  let stdin=null;
+  for(let i=0;i<stages.length;i++){ const r=await runStage(stages[i], stdin, i===stages.length-1); stdin=r.buf; }
+}
+
+/* =================== UI =================== */
+function renderLadder(){ const el=document.getElementById('ladder'); el.innerHTML='';
+  OBJ.forEach(o=>{ const d=document.createElement('div'); d.className='obj'+(S.solved[o.id]?' done':'');
+    d.innerHTML='<div class="num">'+(S.solved[o.id]?'✓':o.n)+'</div><div class="st-body"><div class="st-title">'+o.t+'</div><div class="st-sub">'+o.s+'</div></div><div class="pts">'+o.p+'</div>'; el.appendChild(d); }); }
+function updateChips(){ document.getElementById('flagChip').textContent=Object.keys(S.solved).length; }
+
+let z=10; const HOME={left:'26px',top:'22px'};
+function focusWin(id){ document.querySelectorAll('.window').forEach(w=>w.classList.remove('focused')); const w=document.getElementById('win-'+id); if(w){w.classList.add('focused');w.style.zIndex=++z;} }
+function dockSync(){ document.querySelectorAll('.dock-btn').forEach(b=>{const w=document.getElementById('win-'+b.dataset.win);b.classList.toggle('active',w&&w.style.display!=='none');}); }
+function openWin(id){ const w=document.getElementById('win-'+id); if(!w)return; w.style.display='flex'; focusWin(id); dockSync(); if(id==='asterisk')cmd.focus(); }
+function closeWin(id){ const w=document.getElementById('win-'+id); if(!w)return; w.style.display='none'; dockSync(); cmd.focus(); }
+function goHome(){ const w=document.getElementById('win-asterisk'); if(!w)return; w.style.display='flex'; w.style.left=HOME.left; w.style.top=HOME.top; focusWin('asterisk'); dockSync(); cmd.focus(); }
+document.querySelectorAll('.window').forEach(w=>w.addEventListener('mousedown',()=>focusWin(w.id.replace('win-',''))));
+document.querySelectorAll('.window .light.r').forEach(l=>l.addEventListener('click',e=>{e.stopPropagation();closeWin(e.target.closest('.window').id.replace('win-',''));}));
+document.querySelectorAll('.winbtn.close').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();closeWin(b.dataset.close.replace('win-',''));}));
+let drag=null;
+document.querySelectorAll('.titlebar').forEach(tb=>tb.addEventListener('mousedown',e=>{const w=document.getElementById(tb.dataset.drag);if(!w)return;drag={w,dx:e.clientX-w.offsetLeft,dy:e.clientY-w.offsetTop};focusWin(w.id.replace('win-',''));e.preventDefault();}));
+window.addEventListener('mousemove',e=>{if(!drag)return;drag.w.style.left=Math.max(0,e.clientX-drag.dx)+'px';drag.w.style.top=Math.max(0,e.clientY-drag.dy)+'px';});
+window.addEventListener('mouseup',()=>drag=null);
+
+const beaconEl=document.getElementById('beacon');
+['[<span class="t">20:14</span>] instances reporting: <span class="ok">7</span>','[<span class="t">20:14</span>] accounts: 41 · solves: 118 · fails: 263','[<span class="t">20:12</span>] last heartbeat: 38s ago · lab=asterisk-ctf-lab','[<span class="t">20:11</span>] top challenge by solves: Stage 1 — Recon'].forEach(l=>{const d=document.createElement('div');d.innerHTML=l;beaconEl.appendChild(d);});
+function tick(){document.getElementById('clock').textContent=new Date().toTimeString().slice(0,8);} setInterval(tick,1000); tick();
+
+/* helpers */
+function isBinary(abs){ return abs.endsWith('.pcap')||abs.endsWith('.wav'); }
+
+/* =================== splash / boot =================== */
+let BOOTED=false;
+const splashVisible=()=>{const sp=document.getElementById('splash');return sp&&sp.style.display!=='none'&&sp.style.opacity!=='0';};
+function bootLab(){ const sp=document.getElementById('splash'); if(sp){sp.style.transition='opacity .45s';sp.style.opacity=0;setTimeout(()=>{sp.style.display='none';},460);}
+  if(!BOOTED){ BOOTED=true; setPS1(); renderLadder(); updateChips();
+    out('<span class="m">GhostHourSec // Labs</span> — Asterisk PBX CTF · browser practice range','b');
+    out('Two boxes on the hub: attacker@10.13.37.30 (Kali) and dumper@10.13.37.20 (Debian). Target PBX 10.13.37.10.','d');
+    out('This is a real shell — <span class="g">ls</span>, <span class="g">cd</span>, <span class="g">cat</span>, pipes. Read <span class="c">~/engagement.txt</span>, list <span class="c">/opt/ctf/tools</span>, and <span class="g">man &lt;tool&gt;</span> for real docs. <span class="g">help</span> / <span class="g">objectives</span> to orient.','d');
+    out('',''); }
+  openWin('asterisk');
+}
+function showSplash(){const sp=document.getElementById('splash');if(sp){sp.style.display='flex';sp.style.opacity=1;}}
+document.getElementById('splash').addEventListener('click',bootLab);
+document.addEventListener('keydown',e=>{if(splashVisible()&&e.key==='Enter')bootLab();});
+document.getElementById('term').addEventListener('click',()=>cmd.focus());
+
+/* =================== init =================== */
+(async function init(){
+  document.getElementById('asciiArt').textContent=ASCII;
+  document.getElementById('hex').textContent='0x'+toHex(SECRET);
+  const hexEl=document.getElementById('hex'), dec=document.getElementById('decoded');
+  hexEl.addEventListener('mouseenter',()=>dec.textContent='» '+SECRET);
+  hexEl.addEventListener('mouseleave',()=>dec.textContent='');
+  try{ const r=await fetch('lab-data.json',{cache:'no-store'}); DATA=await r.json(); }catch(e){ DATA=null; }
+  if(!DATA){ dec.textContent='(failed to load lab-data.json — serve over http, not file://)'; }
+})();
+</script>
+</body>
+</html>
