@@ -25,6 +25,25 @@ fi
 log "python + cloud-init YAML + embedded script checks"
 python3 -I "$HERE/validate_ci.py" "$ROOT" || bad "cloud-init/python validation"
 
+# Profile-aware VM-set check. The globs above already validate every
+# cloud-init present; this asserts the active profile's VMs are actually here,
+# so `LAB_PROFILE=fullchain ./lab.sh validate` flags a half-applied checkout.
+LAB_PROFILE="${LAB_PROFILE:-voice-foothold}"
+case "$LAB_PROFILE" in
+  fullchain) profile_vms="target dumper attacker office01 voiceops01" ;;
+  *)         profile_vms="target dumper attacker" ;;
+esac
+log "profile '$LAB_PROFILE' expects VMs: $profile_vms"
+for vm in $profile_vms; do
+  if [ -f "$ROOT/$vm/cloud-init-user-data.yaml" ]; then
+    echo "  ok   $vm/cloud-init-user-data.yaml present"
+  elif [ "$LAB_PROFILE" = fullchain ] && { [ "$vm" = office01 ] || [ "$vm" = voiceops01 ]; }; then
+    log "  WARN $vm absent — fullchain profile selected but its pivot VMs are not in this checkout"
+  else
+    bad "$vm/cloud-init-user-data.yaml missing for profile '$LAB_PROFILE'"
+  fi
+done
+
 if command -v cloud-init >/dev/null 2>&1; then
   log "cloud-init schema"
   while IFS= read -r y; do
