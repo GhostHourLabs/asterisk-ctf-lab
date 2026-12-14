@@ -6,26 +6,28 @@
 <title>GhostHourSec — Lab scoreboard reports</title>
 <meta name="robots" content="noindex">
 <style>
+  /* Palette + type follow the GhostHourSec hub (ghosthourlabs.github.io). */
   :root {
-    --bg: #0d1117; --panel: #161b22; --line: #30363d; --text: #e6edf3;
-    --muted: #8b949e; --accent: #3fb950; --warn: #d29922; --bad: #f85149;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --bg: #05060f; --panel: #0b0e1e; --line: #1c2a4a; --text: #d7f6ff;
+    --muted: #7fa3b8; --accent: #00e5ff; --mag: #ff3cc8; --warn: #ffc857; --bad: #ff4f6d;
+    --mono: "DejaVu Sans Mono", ui-monospace, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+         font: 14px/1.55 var(--mono); }
+  body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:50; background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px); }
   header { padding: 1.5rem 2rem 1rem; border-bottom: 1px solid var(--line); }
-  header h1 { margin: 0; font-size: 1.4rem; letter-spacing: .02em; }
-  header h1 span { color: var(--accent); }
+  header h1 { margin: 0; font-size: 1.5rem; font-style: italic; color: #eafcff; text-shadow: 0 0 18px rgba(0,229,255,.75), 2px 0 0 rgba(255,60,200,.55), -2px 0 0 rgba(0,229,255,.55); }
+  header h1 span { color: var(--mag); }
   header p { margin: .25rem 0 0; color: var(--muted); }
   main { padding: 1.5rem 2rem 3rem; max-width: 1200px; margin: 0 auto; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  .panel { background: linear-gradient(160deg,#0d1128,#070a18); box-shadow: 0 0 24px rgba(0,229,255,.07); border: 1px solid var(--line); border-radius: 14px;
            padding: 1rem 1.25rem; margin-bottom: 1.25rem; }
   .panel h2 { margin: 0 0 .75rem; font-size: 1rem; }
   .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
-  label.btn, button { background: #21262d; color: var(--text); border: 1px solid var(--line);
-         border-radius: 6px; padding: .45rem .9rem; font: inherit; cursor: pointer; }
-  button.primary { background: #238636; border-color: #2ea043; }
+  label.btn, button { background: #0a1430; color: var(--accent); border: 1px solid var(--line);
+         border-radius: 8px; padding: .45rem .9rem; font: inherit; cursor: pointer; }
+  button.primary { background: #12305e; border-color: var(--accent); box-shadow: 0 0 14px rgba(0,229,255,.35); }
   button:disabled { opacity: .5; cursor: default; }
   input[type=file] { display: none; }
   .status { color: var(--muted); font-family: var(--mono); font-size: .85rem; }
@@ -42,9 +44,9 @@
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   td code, .mono { font-family: var(--mono); font-size: .85rem; }
   .tag { display: inline-block; padding: 0 .4rem; border-radius: 4px; font-size: .8rem; }
-  .tag.solve { background: #23863633; color: var(--accent); }
-  .tag.fail { background: #f8514926; color: var(--bad); }
-  .tag.hint { background: #d2992226; color: var(--warn); }
+  .tag.solve { background: #00e5ff22; color: var(--accent); }
+  .tag.fail { background: #ff4f6d26; color: var(--bad); }
+  .tag.hint { background: #ffc85726; color: var(--warn); }
   .empty { color: var(--muted); font-style: italic; }
   footer { color: var(--muted); font-size: .8rem; text-align: center; padding: 1rem; }
   details summary { cursor: pointer; color: var(--muted); }
