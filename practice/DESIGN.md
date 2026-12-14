@@ -141,3 +141,13 @@ console window's brief pane and objective ladder re-render per track (5 stages v
 blue-team stage styled in cyan). Field-manual window carries real-doc links for every
 stage incl. the breach chain and the blue-team controls. Responsive down to a single
 stacked column on narrow screens.
+
+**Design system = the GhostHourSec hub (ghosthourlabs.github.io).** The range uses the
+hub's exact palette (`--cyan #00e5ff`, `--mag #ff3cc8`, `--bg #05060f`, `--line #1c2a4a`,
+`--txt #d7f6ff`, dim `#7fa3b8`), its single monospace stack (`"DejaVu Sans Mono"`, no web
+fonts), CRT scanlines, the animated TV-static background canvas, the italic glitch headline
+with cyan/magenta chromatic split, magenta letter-spaced kickers, pill tags, 14 px gradient
+panels and cyan outlined buttons. The hub favicon doubles as the brand mark, and a **← hub**
+link sits first in the top bar. Green/amber/red/violet are kept only as terminal semantics
+(success, warnings, per-host prompt colour). If the hub's look changes, update the `:root`
+block at the top of `index.html` (and `scoreboard/index.html`) to match.
