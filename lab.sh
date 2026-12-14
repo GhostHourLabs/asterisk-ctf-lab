@@ -3,8 +3,9 @@
 # lab.sh — one-command orchestrator for the Asterisk CTF lab.
 # Zero to running lab:   ./lab.sh all
 #
-#   deps                 install host dependencies (qemu, image tools, socat)
-#   fetch                download + verify the minimal Debian base image
+#   deps                 preflight the host (RAM/disk/CPU/KVM) + install host
+#                        dependencies (qemu, image tools, socat); profile-aware
+#   fetch                download + verify the guest base images
 #   validate             static-check every script/config (no VM, no root)
 #   provision [vm...]    first-boot each VM; cloud-init installs tools, then the
 #                        VM powers itself off. Confirms the in-guest self-test.
@@ -15,6 +16,9 @@
 #   clean                remove overlays, seeds, run state (keeps base image)
 #   all                  deps -> fetch -> validate -> provision -> verify -> up
 #                        (turnkey: ends with every VM running in lab mode)
+#   ctfd [up|down|...]   scoreboard passthrough to ctfd/run-ctfd.sh (auto-seeds
+#                        ctfd/.env with generated secrets if missing). Runs on
+#                        the host (Docker), separate from the sandboxed VMs.
 #
 # VMs are auto-discovered: any of {target,dumper,attacker} that has a
 # cloud-init-user-data.yaml here. Default order: target dumper attacker.
@@ -116,6 +120,32 @@ cmd_all() {
   cmd_verify    || warn "verify reported problems (see above)"
   cmd_up            # boot all VMs in sandboxed lab mode -> turnkey running lab
   log "lab ready and running. Check: $0 status"
+  log "scoreboard (optional, on the host): $0 ctfd up"
+}
+
+# Scoreboard passthrough. CTFd runs on the HOST (Docker), not on the isolated
+# hub, so it is intentionally separate from `all`. Auto-seed ctfd/.env with
+# generated secrets on first run so this is still a single command.
+cmd_ctfd() {
+  local dir="$ROOT/ctfd"
+  [ -d "$dir" ] || die "no ctfd/ directory found"
+  if [ ! -f "$dir/.env" ]; then
+    if [ -f "$dir/.env.example" ]; then
+      log "ctfd/.env missing — generating one with random secrets"
+      rnd() { openssl rand -hex 32 2>/dev/null || head -c32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+      sed -E \
+        -e "s|^CTFD_SECRET_KEY=.*|CTFD_SECRET_KEY=$(rnd)|" \
+        -e "s|^CTFD_ADMIN_PASSWORD=.*|CTFD_ADMIN_PASSWORD=$(rnd)|" \
+        -e "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=$(rnd)|" \
+        -e "s|^MYSQL_PASSWORD=.*|MYSQL_PASSWORD=$(rnd)|" \
+        "$dir/.env.example" > "$dir/.env"
+      chmod 600 "$dir/.env"
+      warn "generated ctfd/.env — the admin password is in that file (gitignored). Edit it to taste."
+    else
+      die "no ctfd/.env and no ctfd/.env.example to seed from"
+    fi
+  fi
+  ( cd "$dir" && bash ./run-ctfd.sh "$@" )
 }
 
 main() {
@@ -124,7 +154,8 @@ main() {
     deps) cmd_deps;; fetch) cmd_fetch;; validate) cmd_validate;;
     provision) cmd_provision "$@";; up) cmd_up "$@";; down) cmd_down "$@";;
     status) cmd_status;; verify) cmd_verify;; clean) cmd_clean;; all) cmd_all;;
-    ""|-h|--help|help) sed -n '2,32p' "$0";;
+    ctfd) cmd_ctfd "$@";;
+    ""|-h|--help|help) sed -n '2,24p' "$0";;
     *) die "unknown command: $c (try: $0 help)";;
   esac
 }

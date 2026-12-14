@@ -24,14 +24,17 @@ framework in this repo: addressing, network, and boot modes come from
 ## Zero to running
 
 Fully automated — four commands from a bare Linux host to a booted, flag-planted
-target. (Minimal footprint: one ~350 MB Debian cloud image, shared by all three
-VMs; each VM is a thin qcow2 overlay on top of it.)
+target. The whole lab is one command (`../lab.sh all`); the steps below drive the
+target VM by hand. (Minimal footprint: thin qcow2 overlays on two shared base
+images — Debian genericcloud for dumper/attacker, Ubuntu noble for this target,
+which needs the distro `asterisk` package Debian doesn't ship.)
 
 ```bash
-# 0) one-time: install host dependencies (qemu, seed builder, curl; checks KVM)
-../common/install-host-deps.sh
+# 0) one-time: preflight the host (RAM/disk/CPU/KVM) + install deps (qemu, seed
+#    builder, curl). Resource checks run before anything is installed.
+../common/preflight.sh
 
-# 1) one-time: fetch + checksum-verify the Debian 12 base image (shared)
+# 1) one-time: fetch + checksum-verify the base images (shared)
 ../common/download-base-image.sh
 
 # 2) first boot WITH internet so cloud-init installs Asterisk, generates the
@@ -68,7 +71,7 @@ secure-announcement contexts are wired. It prints `SELFTEST: OK` (or
 
 | Symptom | Cause / fix |
 |---------|-------------|
-| Boots very slowly | No KVM. `install-host-deps.sh` reports this; enable VT-x/AMD-V, or expect slow TCG. |
+| Boots very slowly | No KVM. `../common/preflight.sh` reports this; enable VT-x/AMD-V, or expect slow TCG. |
 | `provision` can't install packages | `provision` mode needs internet (user-mode NAT nic). Check the host has outbound access; `lab` mode is offline by design. |
 | `res_srtp.so not found` in the log | libsrtp missing — the package list installs `libsrtp2-1`; re-run `provision`. |
 | No SRTP call to capture | The victim auto-caller must run on the **dumper**, not the target (see below). |
