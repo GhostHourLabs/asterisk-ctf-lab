@@ -305,7 +305,7 @@ S.track=S.track||null;
 function saveState(){try{localStorage.setItem('ghl_lab_v4',JSON.stringify(S))}catch(e){}}
 
 /* ---- runtime engagement state (session) ---- */
-const A={ box:'attacker', mode:null, track:null, ami:{}, rsup:{},
+const A={ box:'attacker', mode:null, track:null, ami:{}, rsup:{}, hop:[],
   onpath:false, ipfwd:false, redirect:false, crack121:false, lootCred:false, _sshpw:null, ownedJump:false,
   harden:{rsupportd:false,cred:false,dtls:false} };
 
@@ -473,7 +473,7 @@ function initBoxes(track){
   const boxes = track==='breach' ? ['attacker','office01','voiceops01','dumper'] : ['attacker','dumper'];
   FS={}; CWD={}; ENV={};
   boxes.forEach(b=>{ const o=makeFS(b,track); FS[b]=o; ENV[b]=o.env; CWD[b]=o.env.HOME; });
-  A.box='attacker'; A.mode=null; A.ami={}; A.rsup={};
+  A.box='attacker'; A.mode=null; A.ami={}; A.rsup={}; A.hop=[];
   A.onpath=false; A.ipfwd=false; A.redirect=false; A.crack121=false; A.lootCred=false; A._sshpw=null; A.ownedJump=false;
   A.harden={rsupportd:false,cred:false,dtls:false};
 }
@@ -566,7 +566,7 @@ function rsupLine(raw){ const line=raw.trim(); echoCmd(raw);
   out('DIAG '+hostPart+': running diagnostics ...','d');
   if(/(?:^|\/|\s)(?:sh|bash)(?:\b|$)/.test(tail)){
     out('[!] host argument passed to /bin/sh -c (allow_diag_exec=yes)','a');
-    A.mode=null; A.box='office01'; CWD['office01']='/home/'+BOXUSER.office01; setPS1();
+    A.mode=null; A.hop.push(A.box); A.box='office01'; CWD['office01']='/home/'+BOXUSER.office01; setPS1();
     out('uid=1000('+DATA.breach.rsupport.svc_user+') gid=1000('+DATA.breach.rsupport.svc_user+') groups=1000('+DATA.breach.rsupport.svc_user+')','d');
     out('[+] interactive shell on office01 as '+DATA.breach.rsupport.svc_user,'ok');
     out('[+] foothold: '+b64d(DATA.flags.foothold.b64),'a');
@@ -722,11 +722,17 @@ C.help=(a,io)=>{ io.write('This is a simulated box, not a walkthrough.','m');
   io.write('Pipes and > redirection work: e.g.  strings ~/captures/lab.pcap | grep crypto','d'); };
 C.objectives=(a,io)=>OBJ.forEach(o=>io.write('  ['+(S.solved[o.id]?'x':' ')+'] '+o.n+'. '+o.t+' — '+o.s));
 C.reset=(a,io)=>{S.solved={};saveState();renderLadder();updateChips();io.write('practice progress cleared.');};
+function hostLabel(b){ return b==='attacker'?(A.track==='breach'?'10.13.20.30':'10.13.37.30'):b; }
+C.exit=C.logout=(a,io)=>{ const left=A.box;
+  if(!A.hop.length){ io.write('logout','d'); io.write('(this is your attack box — no SSH session to log out of. ↩ splash leaves the range.)','d'); return; }
+  const back=A.hop.pop(); A.box=back; setPS1();
+  io.write('logout','d'); io.write('Connection to '+hostLabel(left)+' closed.','d'); };
 
 C.sshpass=(a,io)=>{ const joined=a.join(' '); const pm=joined.match(/-p\s+(\S+)/); A._sshpw=pm?pm[1].replace(/^['"]|['"]$/g,''):null;
   const i=a.findIndex(x=>x==='ssh'); if(i<0){io.write('usage: sshpass -p <password> ssh user@host','d');A._sshpw=null;return;}
   C.ssh(a.slice(i+1),io); A._sshpw=null; };
 C.ssh=(a,io)=>{ const t=a[a.length-1]; if(!t){io.write('usage: ssh [user@]host','d');return;} const user=(t.match(/^([^@]+)@/)||[])[1]||null; const host=t.replace(/^[^@]+@/,'');
+  if(/^target$|10\.13\.37\.10/.test(host)){io.write('ssh: connect to host '+host+' port 22: Connection refused','r');io.write('(the PBX runs no SSH — reach it over its services: SIP/5060, AMI/5038)','d');return;}
   const target = /dumper|10\.13\.37\.20/.test(host)?'dumper' : /voiceops01|10\.13\.(20\.9|37\.9)\b/.test(host)?'voiceops01' : /office01|10\.13\.20\.15/.test(host)?'office01' : /attacker|10\.13\.(37|20)\.30/.test(host)?'attacker':null;
   if(!target){io.write('ssh: Could not resolve hostname '+host,'r');return;}
   if(!FS[target]){io.write('ssh: connect to host '+host+': No route to host','r');return;}
@@ -737,7 +743,7 @@ C.ssh=(a,io)=>{ const t=a[a.length-1]; if(!t){io.write('usage: ssh [user@]host',
     if(!A.ownedJump && A._sshpw!==DATA.breach.loot.voipadmin_secret){io.write((user||'voipadmin')+'@'+host+': Permission denied (password).','r');io.write('(voiceops01 wants a password — did you find one on the workstation? pass it: sshpass -p \'...\' ssh '+(user||'voipadmin')+'@'+host+')','d');return;}
     A.ownedJump=true;
   }
-  A.box=target; if(!CWD[target])CWD[target]=ENV[target].HOME; setPS1();
+  A.hop.push(A.box); A.box=target; if(!CWD[target])CWD[target]=ENV[target].HOME; setPS1();
   io.write('Linux '+target+' '+fs().uname.split(' ')[2]+(target==='voiceops01'?'  (jumphost: office 10.13.20.9 / voice 10.13.37.9)':'  (lab)'),'d');
   io.write('Last login: Tue Dec  9 20:14','d');
   if(target==='voiceops01'){ const motd=getNodeB('voiceops01','/etc/motd'); if(motd){io.write(''); motd.c.replace(/\n$/,'').split('\n').forEach(l=>io.write(l, /ops note/.test(l)?'a':'d')); } }
@@ -818,7 +824,7 @@ C.systemctl=(a,io)=>{ const s=a.join(' '); const m=s.match(/^(stop|disable|start
   if(A.box!=='office01'){io.write('systemctl: rsupportd runs on office01 — stop it there','r');return;}
   if(act==='status'){io.write('● rsupportd.service - GhostHour RemoteSupport Agent');io.write('   Active: '+(A.harden.rsupportd?'inactive (dead)':'active (running)'),A.harden.rsupportd?'d':'g');return;}
   if(act==='start'){A.harden.rsupportd=false;io.write('(rsupportd started)','d');return;}
-  A.harden.rsupportd=true; io.write('(rsupportd '+act+'d — the vulnerable DIAG/PING agent is down; port '+DATA.breach.rsupport.port+' closed)','g'); checkHarden(io); };
+  A.harden.rsupportd=true; io.write('(rsupportd '+(act==='stop'?'stopped':'disabled')+' — the vulnerable DIAG/PING agent is down; port '+DATA.breach.rsupport.port+' closed)','g'); checkHarden(io); };
 C.passwd=(a,io)=>{ const u=a.find(x=>x[0]!=='-')||BOXUSER[A.box];
   if(A.box!=='voiceops01'){io.write('passwd: rotate the leaked credential on the host it belongs to (the voice-ops jumphost)','r');return;}
   if(!/voipadmin/.test(u)){io.write('passwd: which account leaked? rotate the one whose cleartext password you found','d');return;}

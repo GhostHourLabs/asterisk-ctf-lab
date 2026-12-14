@@ -3,7 +3,7 @@
 **Project:** Browser-based simulation front-end for the Asterisk PBX CTF
 **Owner:** GhostHourSec / GhostHourLabs
 **Served at:** `https://ghosthourlabs.github.io/asterisk-ctf-lab/practice/` (this repo's `practice/`)
-**Status:** Built. Two tracks live.
+**Status:** Built. Two tracks live. Verified end-to-end (see §8) — voice 5/5, breach 9/9, no JS errors.
 
 ---
 
@@ -101,6 +101,36 @@ which man, pipes `|` and redirection `>`), cross-box `ssh`/`scp`, and the CTF to
 breach/blue tools (nc line-protocol client, sshpass, systemctl, passwd, pbxctl, harden).
 Boxes are rebuilt per track; office01 has no offensive toolkit (it is a victim). State
 and progress persist in `localStorage`.
+
+SSH sessions nest like a real shell: each successful `ssh`/`sshpass` (and the office01
+agent shell drop) pushes the box you came from onto a hop stack, and `exit`/`logout`
+pops back to it (`Connection to <host> closed.`) — so `attacker → office01 → voiceops01
+→ dumper` unwinds one hop at a time. `exit` on your own attack box is a no-op (use **↩
+splash** to leave the range). The PBX (`10.13.37.10`) runs no SSH, so `ssh target`
+returns *Connection refused* and points you at its SIP/AMI services.
+
+## 8. Testing
+
+`practice/test-practice.js` + `practice/test-practice.sh` drive the range in headless
+Chromium and solve **both tracks** end-to-end (every SSH pivot, the DTLS MITM chain and
+the blue-team capstone), asserting all flags unlock with **zero JS console errors**.
+One command:
+
+```
+cd practice && ./test-practice.sh      # serves on :8099, runs the suite, tears down
+```
+
+Expected: `[voice] solved 5/5 · JS errors 0 · PASS` and `[breach] solved 9/9 · JS errors
+0 · PASS`. Requires Node + Playwright chromium. This covers the browser range only; the
+scored QEMU lab has its own harness (`docs/TESTING.md`, `common/validate.sh`,
+`target/test-target.sh`).
+
+## 9. One-click / zero-install
+
+The range is pure-static: no build, no install, no server-side code. "Install" is just
+opening it — the live Pages URL above, or `cd practice && python3 -m http.server` for a
+local copy. `lab-data.json` loads by relative path, so it works at the project-page
+sub-path and from any static host. (The one-command *VM* lab remains `./lab.sh all`.)
 
 ## 7. Visual design / layout
 
