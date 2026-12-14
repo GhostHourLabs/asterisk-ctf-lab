@@ -40,8 +40,22 @@ runs under slow TCG.
   sandbox students use.
 
 ## Minimal footprint
-All three VMs share ONE ~350 MB Debian 12 cloud base image; each VM is a thin
-qcow2 overlay on top. `clean` removes overlays/seeds but keeps the base image.
+Two shared read-only base images (~1.2 GB total): a Debian 12 genericcloud image
+for the dumper/attacker and an Ubuntu 24.04 noble image for the target (which
+needs the distro `asterisk` package Debian doesn't ship). Each VM is a thin
+qcow2 overlay on top. `clean` removes overlays/seeds but keeps the base images.
+
+Provisioning runs **one VM at a time** (each powers itself off before the next
+boots), so the first-boot RAM peak is a single VM at `PROVISION_RAM_MB`
+(default 3072), not the sum of all VMs. Lab mode runs them all at once at
+`VM_RAM_MB` (1 GB each). See the resource table in `../README.md`.
+
+## Resource preflight
+`deps` (the first step of `all`) runs `common/preflight.sh`, which checks host
+RAM, free disk, CPU, and KVM **before** anything is installed or booted, sized
+for the active `LAB_PROFILE`. It auto-installs missing host packages (apt),
+prompting first in an interactive shell (`LAB_ASSUME_YES=1` to skip the prompt;
+`LAB_SKIP_RESOURCE_CHECK=1` to skip the RAM/disk/CPU checks).
 
 ## Local models (optional, offline)
 The attacker can run local models with no network at exercise time:
