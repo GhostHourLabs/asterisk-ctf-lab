@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GhostHourLabs — Asterisk PBX CTF (browser lab)</title>
-<meta name="claude:search" content="GhostHourSec / GhostHourLabs browser lab: a realistic, Nite-Team-4-style terminal that simulates two Kali/Debian attacker boxes with a real virtual filesystem (ls, cd, cat, grep, find, strings, ps, ss, ifconfig) and the Asterisk PBX CTF tools under /opt/ctf. Teaches SIP recon, cleartext AMI/CTI signaling, SRTP SDES decryption, DTLS-SRTP MITM and SIP-digest cracking with hashcat, and SIP MESSAGE replay. Dark cybersecurity console with a cryptic landing splash and draggable windows. Practice only; the scored event runs on the real QEMU lab.">
+<meta name="claude:search" content="GhostHourSec / GhostHourLabs browser lab: a realistic, Nite-Team-4-style terminal that simulates Kali/Debian/Ubuntu boxes with a real virtual filesystem (ls, cd, cat, grep, find, strings, ps, ss, ip) and the Asterisk PBX CTF tools under /opt/ctf. Two tracks: a direct voice-net foothold, and an assumed-breach chain (office workstation command injection, cleartext-credential discovery, lateral movement to a voice-ops jumphost) followed by SIP recon, cleartext AMI/CTI signaling, SRTP SDES decryption, DTLS-SRTP MITM and SIP-digest cracking, SIP MESSAGE replay, and a blue-team hardening capstone. Dark cybersecurity console with a cryptic landing splash and draggable windows. Practice only; the scored event runs on the real QEMU lab.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -38,6 +38,21 @@
   @keyframes pulse{50%{opacity:.35}}
   #splash .foot{position:absolute;bottom:16px;font-family:var(--mono);font-size:10px;color:var(--dim)}
 
+  /* ---- track picker ---- */
+  #trackpick{position:fixed;inset:0;z-index:180;background:rgba(5,7,12,.96);display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;text-align:center}
+  #trackpick h2{font-family:var(--mono);color:#eef3fa;font-size:clamp(18px,3vw,26px);margin:0;letter-spacing:.5px}
+  #trackpick .sub{font-family:var(--mono);color:var(--dim2);font-size:13px;max-width:640px;line-height:1.6;margin:-6px 0 4px}
+  #trackpick .tracks{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:860px;width:100%}
+  @media (max-width:720px){#trackpick .tracks{grid-template-columns:1fr}}
+  .trackcard{background:linear-gradient(160deg,#0d1322,#080c15);border:1px solid var(--border2);border-radius:14px;padding:20px;text-align:left;cursor:pointer;transition:.15s;display:flex;flex-direction:column;gap:10px}
+  .trackcard:hover{border-color:var(--cyan);box-shadow:0 0 26px rgba(56,182,255,.18);transform:translateY(-2px)}
+  .trackcard .diff{font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--magenta);border:1px solid rgba(255,77,157,.5);border-radius:20px;padding:2px 9px;align-self:flex-start}
+  .trackcard h3{font-family:var(--mono);color:#eef3fa;font-size:18px;margin:2px 0}
+  .trackcard p{font-size:12.5px;color:var(--dim2);line-height:1.55;margin:0}
+  .trackcard .chain{font-family:var(--mono);font-size:11px;color:var(--green);line-height:1.5}
+  .trackcard .go{margin-top:auto;font-family:var(--mono);font-size:12px;color:var(--cyan);border:1px solid var(--cyan);border-radius:8px;padding:9px 12px;text-align:center}
+  #trackpick .foot{font-family:var(--mono);font-size:10px;color:var(--dim)}
+
   #topbar{position:fixed;top:0;left:0;right:0;height:46px;z-index:50;display:flex;align-items:center;gap:14px;padding:0 16px;background:linear-gradient(180deg,#0c121d,#090d14);border-bottom:1px solid var(--border)}
   .brand{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-weight:700;letter-spacing:.5px}
   .brand .glyph{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#ff7ab6,#ff2b86);box-shadow:0 0 14px rgba(255,77,157,.45);font-size:14px}
@@ -47,6 +62,7 @@
   .top-link:hover{color:var(--cyan);border-color:var(--border2)}
   .chip{font-family:var(--mono);font-size:12px;color:var(--green);border:1px solid var(--border);padding:5px 10px;border-radius:999px;background:#0b1118}
   .chip b{color:#fff}
+  .chip.track{color:var(--cyan)}
   #clock{font-family:var(--mono);font-size:12px;color:var(--dim2);min-width:66px;text-align:right}
 
   #dock{position:fixed;left:0;top:46px;bottom:0;width:62px;z-index:40;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0;background:linear-gradient(180deg,#0a0e16,#080b11);border-right:1px solid var(--border)}
@@ -70,14 +86,17 @@
   .winbtn.close:hover{color:#fff;border-color:var(--red);background:rgba(255,92,102,.18)}
   .winbody{flex:1;display:flex;min-height:0}
 
-  .brief{width:286px;border-right:1px solid var(--border);background:var(--panel);padding:14px;overflow:auto}
+  .brief{width:300px;border-right:1px solid var(--border);background:var(--panel);padding:14px;overflow:auto}
   .brief h3{font-family:var(--mono);font-size:11px;letter-spacing:1.3px;color:var(--magenta);margin:0 0 8px;text-transform:uppercase}
   .brief p{font-size:12px;line-height:1.55;color:var(--dim2);margin:0 0 12px}
+  .brief p b.g{color:var(--green)}.brief p b.c{color:var(--cyan)}.brief p b.a{color:var(--amber)}.brief p b.m{color:var(--magenta)}
   .obj{display:flex;gap:9px;align-items:flex-start;padding:9px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;background:#0b111b}
   .obj .num{font-family:var(--mono);font-size:11px;width:20px;height:20px;border-radius:50%;border:1px solid var(--border2);display:grid;place-items:center;color:var(--dim2);flex:0 0 auto}
   .obj .st-body{flex:1;min-width:0}.obj .st-title{font-family:var(--mono);font-size:12px;color:var(--text)}.obj .st-sub{font-size:11px;color:var(--dim)}
   .obj .pts{font-family:var(--mono);font-size:11px;color:var(--amber)}
   .obj.done{border-color:rgba(54,211,153,.5);background:#0a1712}.obj.done .num{background:var(--green);color:#042;border-color:var(--green)}
+  .obj.blue{border-color:rgba(56,182,255,.35)}.obj.blue .num{border-color:var(--cyan);color:var(--cyan)}
+  .obj.blue.done{border-color:rgba(56,182,255,.6);background:#07131f}.obj.blue.done .num{background:var(--cyan);color:#021}
 
   .term-wrap{flex:1;display:flex;flex-direction:column;min-width:0;background:#06090e}
   .term{flex:1;overflow:auto;padding:12px 14px;font-family:var(--mono);font-size:13px;line-height:1.5}
@@ -87,12 +106,13 @@
   .term .ok{color:var(--green);font-weight:700}.term .b{color:#eef3fa}
   .prompt-row{display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--border);background:#090d14}
   .ps1{font-family:var(--mono);font-size:13px;white-space:nowrap}
-  .ps1 .host{color:var(--green)}.ps1 .host.dumper{color:var(--cyan)}.ps1 .path{color:var(--amber)}.ps1 .mode{color:var(--magenta)}
+  .ps1 .path{color:var(--amber)}.ps1 .mode{color:var(--magenta)}
   #cmd{flex:1;background:transparent;border:0;outline:0;color:var(--text);font-family:var(--mono);font-size:13px}
 
   .pane{padding:14px;overflow:auto;width:100%;font-size:12.5px}
   .pane h3{font-family:var(--mono);font-size:11px;color:var(--magenta);letter-spacing:1.2px;margin:0 0 10px;text-transform:uppercase}
   .pane h4{color:var(--text);margin:14px 0 6px;font-size:12px;font-family:var(--mono)}
+  .pane h4.blue{color:var(--cyan)}
   .pane p{color:var(--dim2);line-height:1.6;margin:0 0 10px}
   .pane code{font-family:var(--mono);color:var(--cyan);font-size:11.5px}
   .pane a{font-family:var(--mono);font-size:11.5px}
@@ -108,6 +128,7 @@
     .winbody{flex-direction:column}.brief{width:auto;border-right:0;border-bottom:1px solid var(--border)}
     .window#win-scoreboard,.window#win-manual{display:none}
     #mobilenote{display:block;font-family:var(--mono);font-size:11px;color:var(--amber);padding:10px 14px}
+    #trackpick .tracks{grid-template-columns:1fr}
   }
 </style>
 </head>
@@ -122,15 +143,39 @@
   <div class="foot">GhostHourSec // Labs · authorized educational lab only</div>
 </div>
 
+<div id="trackpick">
+  <h2>Choose your operation</h2>
+  <div class="sub">Same five voice flags, two ways in. You can switch tracks any time (<span style="color:var(--cyan)">◳ track</span> in the top bar). Progress is shared where the stages overlap.</div>
+  <div class="tracks">
+    <div class="trackcard" onclick="chooseTrack('voice')">
+      <span class="diff">Core · direct</span>
+      <h3>Voice foothold</h3>
+      <p>You already sit on the voice segment next to the PBX. Straight into the VoIP tradecraft — recon, CTI, SRTP two ways, replay. The classic five stages.</p>
+      <div class="chain">attacker ─▶ PBX (10.13.37.10)</div>
+      <div class="go">Enter voice track →</div>
+    </div>
+    <div class="trackcard" onclick="chooseTrack('breach')">
+      <span class="diff">Realistic · assumed breach</span>
+      <h3>Assumed breach</h3>
+      <p>You have a toehold in the corporate network only. Pop an office workstation, loot a credential, pivot to the voice-ops jumphost, then run the voice attack — and finish by putting on the blue hat and breaking the chain.</p>
+      <div class="chain">office01 ─▶ voiceops01 ─▶ PBX ─▶ harden</div>
+      <div class="go">Enter breach track →</div>
+    </div>
+  </div>
+  <div class="foot">GhostHourSec // Labs · authorized educational lab only</div>
+</div>
+
 <div id="topbar">
   <div class="brand" title="Back to console" style="cursor:pointer" onclick="goHome()"><span class="glyph">◷</span><b>GHOSTHOURSEC</b><span class="labs">// LABS</span></div>
   <a class="top-link" href="#" onclick="goHome();return false" title="Reopen the console / reset the layout">⌂ console</a>
+  <a class="top-link" href="#" onclick="openTrack();return false" title="Switch track">◳ track</a>
   <a class="top-link" href="#" onclick="showSplash();return false" title="Back to the landing screen">↩ splash</a>
   <a class="top-link" href="https://github.com/GhostHourLabs/asterisk-ctf-lab" target="_blank" rel="noopener">repo ↗</a>
   <a class="top-link" href="https://github.com/GhostHourLabs/asterisk-ctf-lab/blob/main/docs/RUNBOOK.md" target="_blank" rel="noopener">runbook ↗</a>
   <a class="top-link" href="#" onclick="openWin('scoreboard');return false">scoreboard</a>
   <div class="top-spacer"></div>
-  <span class="chip">practice <b id="flagChip">0</b>/5</span>
+  <span class="chip track" id="trackChip">—</span>
+  <span class="chip">practice <b id="flagChip">0</b>/<span id="flagTotal">5</span></span>
   <span id="clock">--:--:--</span>
 </div>
 
@@ -151,8 +196,8 @@
     </div>
     <div class="winbody">
       <div class="brief">
-        <h3>Engagement</h3>
-        <p>Two boxes on an isolated hub: <b style="color:var(--green)">attacker</b> (.30) and <b style="color:var(--cyan)">dumper</b> (.20), vs a vulnerable Asterisk PBX at <b style="color:var(--cyan)">10.13.37.10</b>. Real shell — <b>cd</b>, <b>ls</b>, <b>cat</b>, <b>grep</b>, pipes. Tools live in <b>/opt/ctf</b>. No walkthrough; <b style="color:var(--green)">man &lt;tool&gt;</b> points at real docs.</p>
+        <h3 id="briefTitle">Engagement</h3>
+        <div id="briefbody"></div>
         <h3>Objectives</h3>
         <div id="ladder"></div>
         <p style="margin-top:8px;font-size:11px;color:var(--dim)">Practice flags. The scored run is the real QEMU lab — worth more points.</p>
@@ -182,7 +227,7 @@
     </div></div>
   </div>
 
-  <div class="window" id="win-manual" style="left:500px;top:38px;width:450px;height:480px;display:none">
+  <div class="window" id="win-manual" style="left:500px;top:38px;width:470px;height:520px;display:none">
     <div class="titlebar" data-drag="win-manual">
       <div class="lights"><span class="light r"></span><span class="light y"></span><span class="light g"></span></div>
       <span class="name"><b>field-manual</b> — read the docs, then do it</span>
@@ -190,6 +235,9 @@
     </div>
     <div class="winbody"><div class="pane">
       <p>No command answers here. These are the real tools you are driving — learn how they work, then do it in the console.</p>
+      <h4 class="blue">Assumed-breach chain</h4>
+      <a href="https://owasp.org/www-community/attacks/Command_Injection" target="_blank" rel="noopener">OS command injection (CWE-78) ↗</a> · <a href="https://nmap.org/book/man.html" target="_blank" rel="noopener">nmap host discovery ↗</a><br>
+      <a href="https://linux.die.net/man/1/sshpass" target="_blank" rel="noopener">sshpass (reuse a looted password) ↗</a> · <a href="https://attack.mitre.org/techniques/T1021/004/" target="_blank" rel="noopener">ATT&amp;CK: lateral movement over SSH ↗</a>
       <h4>SIP recon &amp; enumeration</h4>
       <a href="https://nmap.org/nsedoc/scripts/sip-methods.html" target="_blank" rel="noopener">nmap sip-methods NSE ↗</a><br>
       <a href="https://github.com/EnableSecurity/sipvicious" target="_blank" rel="noopener">SIPVicious (svmap/svwar/svcrack) ↗</a>
@@ -203,6 +251,9 @@
       <a href="https://datatracker.ietf.org/doc/html/rfc5763" target="_blank" rel="noopener">RFC 5763 (DTLS-SRTP) ↗</a> · <a href="https://hashcat.net/wiki/doku.php?id=example_hashes" target="_blank" rel="noopener">hashcat modes (SIP = 11400) ↗</a> · <a href="https://su-root.co.uk/2016/06/arp-spoofing/" target="_blank" rel="noopener">ARP spoofing ↗</a>
       <h4>Replay</h4>
       <a href="https://datatracker.ietf.org/doc/html/rfc3428" target="_blank" rel="noopener">RFC 3428 (SIP MESSAGE) ↗</a> · <a href="https://github.com/miconda/sipexer" target="_blank" rel="noopener">sipexer ↗</a>
+      <h4 class="blue">Blue team — break the chain</h4>
+      <a href="https://www.freedesktop.org/software/systemd/man/systemctl.html" target="_blank" rel="noopener">systemctl (stop the vulnerable agent) ↗</a> · <a href="https://man7.org/linux/man-pages/man1/passwd.1.html" target="_blank" rel="noopener">passwd (rotate the leaked cred) ↗</a><br>
+      <a href="https://docs.asterisk.org/Configuration/Channel-Drivers/PJSIP/" target="_blank" rel="noopener">PJSIP dtls_verify ↗</a> · <a href="https://www.cisecurity.org/controls" target="_blank" rel="noopener">CIS Controls ↗</a>
     </div></div>
   </div>
 </div>
@@ -210,6 +261,7 @@
 <script>
 /* ===================================================================
    GhostHourLabs browser lab — virtual filesystem + shell + CTF tools
+   Two tracks: 'voice' (direct) and 'breach' (assumed-breach + blue team)
    =================================================================== */
 let DATA=null;
 
@@ -222,28 +274,50 @@ const ASCII = String.raw`
 const SECRET = "Real operators read the protocol, not the walkthrough. Everything here is a real technique. Prove it on the metal.";
 const toHex=s=>s.split('').map(c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');
 
-const OBJ=[
-  {id:'recon', n:1, t:'Recon',         s:'fingerprint the SIP UA', p:10},
-  {id:'cti',   n:2, t:'CTI signaling', s:'read the AMI events',    p:20},
-  {id:'sdes',  n:3, t:'SRTP · SDES',   s:'key in SDP (easy)',      p:30},
-  {id:'dtls',  n:4, t:'SRTP · DTLS',   s:'MITM or creds (hard)',   p:50},
-  {id:'replay',n:5, t:'Replay',        s:'SIP MESSAGE (bonus)',    p:20},
-];
+/* ---- ladders per track (flag ids are shared across tracks) ---- */
+const LADDERS={
+  voice:[
+    {id:'recon', n:1, t:'Recon',          s:'fingerprint the SIP UA',  p:10},
+    {id:'cti',   n:2, t:'CTI signaling',  s:'read the AMI events',     p:20},
+    {id:'sdes',  n:3, t:'SRTP · SDES',    s:'key in SDP (easy)',       p:30},
+    {id:'dtls',  n:4, t:'SRTP · DTLS',    s:'MITM or creds (hard)',    p:50},
+    {id:'replay',n:5, t:'Replay',         s:'SIP MESSAGE (bonus)',     p:20},
+  ],
+  breach:[
+    {id:'foothold', n:1, t:'Initial access', s:'office support agent RCE',  p:30},
+    {id:'discovery',n:2, t:'Discovery',       s:'creds on the workstation',  p:20},
+    {id:'lateral',  n:3, t:'Lateral move',    s:'pivot to the jumphost',     p:30},
+    {id:'recon',    n:4, t:'Recon',           s:'fingerprint the SIP UA',    p:10},
+    {id:'cti',      n:5, t:'CTI signaling',   s:'read the AMI events',       p:20},
+    {id:'sdes',     n:6, t:'SRTP · SDES',     s:'key in SDP (easy)',         p:30},
+    {id:'dtls',     n:7, t:'SRTP · DTLS',     s:'MITM or creds (hard)',      p:50},
+    {id:'replay',   n:8, t:'Replay',          s:'SIP MESSAGE (bonus)',       p:20},
+    {id:'harden',   n:9, t:'Blue team',       s:'break the chain you built', p:40, blue:true},
+  ]
+};
+const ALL=(()=>{const m={};Object.values(LADDERS).forEach(l=>l.forEach(o=>m[o.id]=o));return Object.values(m);})();
+let OBJ=LADDERS.voice;
 
 /* ---- persisted practice progress ---- */
-let S=(()=>{try{return JSON.parse(localStorage.getItem('ghl_lab_v3'))||{}}catch(e){return{}}})();
+let S=(()=>{try{return JSON.parse(localStorage.getItem('ghl_lab_v4'))||{}}catch(e){return{}}})();
 S.solved=S.solved||{};
-function saveState(){try{localStorage.setItem('ghl_lab_v3',JSON.stringify(S))}catch(e){}}
+S.track=S.track||null;
+function saveState(){try{localStorage.setItem('ghl_lab_v4',JSON.stringify(S))}catch(e){}}
 
 /* ---- runtime engagement state (session) ---- */
-const A={ box:'attacker', mode:null, ami:{},
-  onpath:false, ipfwd:false, redirect:false, crack121:false };
+const A={ box:'attacker', mode:null, track:null, ami:{}, rsup:{},
+  onpath:false, ipfwd:false, redirect:false, crack121:false, lootCred:false, _sshpw:null, ownedJump:false,
+  harden:{rsupportd:false,cred:false,dtls:false} };
+
+const BOXUSER={attacker:'attacker',dumper:'dumper',office01:'support',voiceops01:'voipadmin'};
+function hostColor(b){return b==='dumper'?'var(--cyan)':b==='office01'?'var(--amber)':b==='voiceops01'?'var(--magenta)':'var(--green)';}
 
 /* =================== virtual filesystem =================== */
 const F=(c,x)=>({t:'f',c:(c==null?'':c),x:!!x});           // file
 const D=(ch)=>({t:'d',ch:ch||{}});                          // dir
-const BIN=['bash','sh','cat','ls','cd','pwd','cp','mv','rm','mkdir','touch','echo','grep','find','file','strings','xxd','hexdump','head','tail','less','more','nano','vi','sort','uniq','wc','cut','awk','sed','chmod','chown','ps','top','kill','ss','netstat','ip','ifconfig','ping','ssh','scp','nc','ncat','curl','wget','python3','whoami','id','uname','env','export','history','which','man','sudo','su','mount','df','date','clear'];
+const BIN=['bash','sh','cat','ls','cd','pwd','cp','mv','rm','mkdir','touch','echo','grep','find','file','strings','xxd','hexdump','head','tail','less','more','nano','vi','sort','uniq','wc','cut','awk','sed','chmod','chown','ps','top','kill','ss','netstat','ip','ifconfig','ping','ssh','scp','sshpass','nc','ncat','curl','wget','python3','whoami','id','uname','env','export','history','which','man','sudo','su','systemctl','passwd','mount','df','date','clear'];
 function binDir(){const ch={};BIN.forEach(b=>ch[b]=F('#!/bin/elf '+b,true));return ch;}
+const b64d=s=>{try{return atob(s)}catch(e){return''}};
 
 const SIP_STRINGS=[
 'INVITE sip:700@10.13.37.10 SIP/2.0',
@@ -262,70 +336,160 @@ const SIP_STRINGS=[
 'UNLOCK',
 '....mu-law....RTP....G711....<binary audio frames>....'];
 
-function makeFS(box){
-  const user=box, ip=box==='dumper'?'10.13.37.20':'10.13.37.30', mac=box==='dumper'?'52:54:00:13:37:20':'52:54:00:13:37:30';
-  const distro=box==='dumper'?'Debian GNU/Linux 12 (bookworm)':'Kali GNU/Linux Rolling';
-  const uname=box==='dumper'
-    ?'Linux dumper 6.1.0-18-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 x86_64 GNU/Linux'
-    :'Linux attacker 6.6.15-amd64 #1 SMP PREEMPT_DYNAMIC Kali 6.6.15-2kali1 x86_64 GNU/Linux';
+function toolsDir(extra){
+  const t={
+    nmap:F('#!/bin/sh\n# real nmap + sip-methods NSE\n',true),
+    svmap:F('#!/usr/bin/env python3\n# sipvicious svmap\n',true),
+    svwar:F('#!/usr/bin/env python3\n# sipvicious svwar\n',true),
+    svcrack:F('#!/usr/bin/env python3\n# sipvicious svcrack\n',true),
+    tcpdump:F('#!/bin/sh\n# libpcap capture\n',true),
+    tshark:F('#!/bin/sh\n# wireshark cli\n',true),
+    'srtp-decrypt':F('#!/bin/sh\n# libsrtp SDES decrypt\n',true),
+    'rtp-extract':F('#!/bin/sh\n# RTP payload -> wav (PCMU)\n',true),
+    transcribe:F('#!/bin/sh\n# whisper.cpp local STT\n',true),
+    arpspoof:F('#!/bin/sh\n# dsniff arpspoof\n',true),
+    'dtls-mitm':F('#!/usr/bin/env python3\n# DTLS-SRTP MITM proxy\n',true),
+    hashcat:F('#!/bin/sh\n# hashcat -m 11400 for SIP digest\n',true),
+    sipexer:F('#!/bin/sh\n# sipexer SIP client\n',true)
+  };
+  if(extra)Object.assign(t,extra);
+  return D(t);
+}
 
-  const home=D({
+const SPEC={
+  attacker:  {mac:'52:54:00:13:37:30',distro:'Kali GNU/Linux Rolling',uname:'Linux attacker 6.6.15-amd64 #1 SMP PREEMPT_DYNAMIC Kali 6.6.15-2kali1 x86_64 GNU/Linux'},
+  dumper:    {ip:'10.13.37.20',mac:'52:54:00:13:37:20',distro:'Debian GNU/Linux 12 (bookworm)',uname:'Linux dumper 6.1.0-18-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 x86_64 GNU/Linux'},
+  office01:  {ip:'10.13.20.15',mac:'52:54:00:13:20:15',distro:'Ubuntu 22.04.3 LTS',uname:'Linux office01 5.15.0-91-generic #101-Ubuntu SMP x86_64 GNU/Linux'},
+  voiceops01:{ip:'10.13.20.9',ip2:'10.13.37.9',mac:'52:54:00:13:20:09',mac2:'52:54:00:13:37:09',distro:'Debian GNU/Linux 12 (bookworm)',uname:'Linux voiceops01 6.1.0-18-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 x86_64 GNU/Linux'}
+};
+
+function etcHosts(box,track){
+  let h='127.0.0.1\tlocalhost\n';
+  if(track==='breach'){
+    h+='10.13.20.30\tattacker\n10.13.20.15\toffice01\n10.13.20.9\tvoiceops01\n';
+    if(box==='voiceops01'||box==='dumper')h+='10.13.37.10\ttarget\n10.13.37.20\tdumper\n10.13.37.9\tvoiceops01-voice\n';
+  } else {
+    h+='10.13.37.10\ttarget\n10.13.37.20\tdumper\n10.13.37.30\tattacker\n';
+  }
+  return h;
+}
+
+function toolkitHome(box,track){
+  const engVoice='GhostHourSec // Asterisk PBX engagement\n================================\nScope: 10.13.37.0/24 (isolated hub). Target PBX = 10.13.37.10.\nMethodology, not answers:\n  1. Enumerate the SIP service and its extensions.\n  2. Read the CTI (management) plane.\n  3. Capture a call on the dumper; move the pcap here.\n  4. Recover the media two ways (SDES is easy, DTLS is not).\n  5. Replay a signalling message.\nTools: /opt/ctf/tools  (man <tool> for real docs)\n';
+  const engAttacker='GhostHourSec // Assumed-breach engagement\n=========================================\nYou have a foothold on the CORPORATE segment 10.13.20.0/24 only.\nThe voice segment (10.13.37.0/24) and the PBX are NOT routable from here.\nMethodology, not answers:\n  1. Enumerate the office segment; find the workstation and its services.\n  2. Get code execution on the workstation (support agent is suspect).\n  3. Loot it: credentials, deploy scripts, notes.\n  4. Use what you find to pivot to the voice-ops jumphost (voiceops01).\n  5. From the jumphost, run the voice attack against the PBX.\n  6. Blue hat: read the logs and harden the chain so it no longer works.\n';
+  const engJump='GhostHourSec // voice-ops jumphost\n==================================\nDual-homed: office leg 10.13.20.9, voice leg 10.13.37.9.\nFrom here the voice segment and the PBX (10.13.37.10) are reachable.\nRun the voice attack from this box. Manage the PBX with: pbxctl\nThe capture box (dumper) is at 10.13.37.20.\n';
+  const eng = box==='attacker'&&track==='breach' ? engAttacker : box==='voiceops01' ? engJump : engVoice;
+  return D({
     '.bashrc':F('# ~/.bashrc\nexport PS1="\\u@\\h:\\w\\$ "\nexport PATH=/opt/ctf/tools:$PATH\nalias ll="ls -la"\n'),
     '.bash_history':F('id\nuname -a\nip a\ncat /etc/hosts\nls /opt/ctf/tools\n'),
-    'engagement.txt':F('GhostHourSec // Asterisk PBX engagement\n================================\nScope: 10.13.37.0/24 (isolated hub). Target PBX = 10.13.37.10.\nMethodology, not answers:\n  1. Enumerate the SIP service and its extensions.\n  2. Read the CTI (management) plane.\n  3. Capture a call on the dumper; move the pcap here.\n  4. Recover the media two ways (SDES is easy, DTLS is not).\n  5. Replay a signalling message.\nTools: /opt/ctf/tools  (man <tool> for real docs)\n'),
+    'engagement.txt':F(eng),
     'captures':D({}),
     'loot':D({}),
     'wordlists':D({ 'rockyou-top.txt':F('123456\npassword\namp111\ns3cr3t120\ndtls121\nasterisk\nraspberry\n...(14,344,391 more)\n') })
   });
-  if(box==='attacker') home.ch['sip121.hash']=F('', false), home.ch['sip121.hash'].c=''; // placeholder, filled after capture analysis
+}
+
+function makeFS(box,track){
+  const user=BOXUSER[box], sp=SPEC[box];
+  const ip = box==='attacker' ? (track==='breach'?'10.13.20.30':'10.13.37.30') : sp.ip;
+  const hasTools = box!=='office01';
+  const home = hasTools ? toolkitHome(box,track) : D({
+    'Documents':D({ 'welcome.txt':F('Welcome to your GhostHour corp workstation.\nIT support: the RemoteSupport agent is always running if you need a hand.\n') }),
+    'Downloads':D({}),
+    '.bashrc':F('# ~/.bashrc\nexport PS1="\\u@\\h:\\w\\$ "\n'),
+    '.bash_history':F('ls\ncat Documents/welcome.txt\n')
+  });
+
+  const etc=D({
+    hostname:F(box+'\n'),
+    hosts:F(etcHosts(box,track)),
+    'os-release':F('PRETTY_NAME="'+sp.distro+'"\nID='+(box==='office01'?'ubuntu':box==='attacker'?'kali':'debian')+'\n'),
+    'resolv.conf':F('# isolated lab — no upstream DNS\n'),
+    passwd:F('root:x:0:0:root:/root:/bin/bash\n'+user+':x:1000:1000:'+user+':/home/'+user+':/bin/bash\n'+(box==='office01'?'voipsvc:x:1001:1001:,,,:/home/voipsvc:/usr/sbin/nologin\n':'')),
+    network:D({ interfaces:F('auto eth0\niface eth0 inet static\n  address '+ip+'\n  netmask 255.255.255.0\n') })
+  });
 
   const root=D({
-    bin:D(binDir()),
-    sbin:D(binDir()),
-    boot:D({}),
+    bin:D(binDir()), sbin:D(binDir()), boot:D({}),
     dev:D({ null:F(''), zero:F(''), urandom:F('') }),
-    etc:D({
-      hostname:F(box+'\n'),
-      hosts:F('127.0.0.1\tlocalhost\n10.13.37.10\ttarget\n10.13.37.20\tdumper\n10.13.37.30\tattacker\n'),
-      'os-release':F('PRETTY_NAME="'+distro+'"\nID='+(box==='dumper'?'debian':'kali')+'\n'),
-      'resolv.conf':F('# isolated hub — no upstream DNS\n'),
-      passwd:F('root:x:0:0:root:/root:/bin/bash\n'+user+':x:1000:1000:'+user+':/home/'+user+':/bin/bash\n'),
-      network:D({ interfaces:F('auto eth0\niface eth0 inet static\n  address '+ip+'\n  netmask 255.255.255.0\n') })
-    }),
+    etc:etc,
     home:D({ [user]:home }),
-    opt:D({ ctf:D({
-      'README':F('GhostHourSec CTF toolkit. Wrappers under tools/ shell out to the real\nbinaries (nmap, sipvicious, tshark, libsrtp, hashcat, sipexer, ...).\nThis is the same layout as the QEMU lab. man <tool> for docs.\n'),
-      tools:D({
-        nmap:F('#!/bin/sh\n# real nmap + sip-methods NSE\n',true),
-        svmap:F('#!/usr/bin/env python3\n# sipvicious svmap\n',true),
-        svwar:F('#!/usr/bin/env python3\n# sipvicious svwar\n',true),
-        svcrack:F('#!/usr/bin/env python3\n# sipvicious svcrack\n',true),
-        tcpdump:F('#!/bin/sh\n# libpcap capture\n',true),
-        tshark:F('#!/bin/sh\n# wireshark cli\n',true),
-        'srtp-decrypt':F('#!/bin/sh\n# libsrtp SDES decrypt\n',true),
-        'rtp-extract':F('#!/bin/sh\n# RTP payload -> wav (PCMU)\n',true),
-        transcribe:F('#!/bin/sh\n# whisper.cpp local STT\n',true),
-        arpspoof:F('#!/bin/sh\n# dsniff arpspoof\n',true),
-        'dtls-mitm':F('#!/usr/bin/env python3\n# DTLS-SRTP MITM proxy\n',true),
-        hashcat:F('#!/bin/sh\n# hashcat -m 11400 for SIP digest\n',true),
-        sipexer:F('#!/bin/sh\n# sipexer SIP client\n',true)
-      })
-    })}),
-    proc:D({ sys:D({ net:D({ ipv4:D({ ip_forward:F('0\n') }) }) }), version:F(uname+'\n') }),
-    root:D({}),
-    tmp:D({}),
+    proc:D({ sys:D({ net:D({ ipv4:D({ ip_forward:F('0\n') }) }) }), version:F(sp.uname+'\n') }),
+    root:D({}), tmp:D({}),
     usr:D({ bin:D(binDir()), sbin:D(binDir()), share:D({ wordlists:D({}) }) }),
     var:D({ log:D({ 'syslog':F('') }), captures:D({}), tmp:D({}) })
   });
-  return {root, user, ip, mac, distro, uname};
+
+  if(hasTools){
+    const extra = box==='voiceops01' ? {
+      pbxctl:F('#!/bin/sh\n# GhostHour PBX admin CLI\n',true),
+      harden:F('#!/bin/sh\n# GhostHour lab posture check\n',true)
+    } : null;
+    root.ch.opt=D({ ctf:D({
+      'README':F('GhostHourSec CTF toolkit. Wrappers under tools/ shell out to the real\nbinaries (nmap, sipvicious, tshark, libsrtp, hashcat, sipexer, ...).\nThis is the same layout as the QEMU lab. man <tool> for docs.\n'),
+      tools:toolsDir(extra)
+    })});
+  }
+
+  /* ---- breach-specific content ---- */
+  if(box==='office01'){
+    root.ch.opt=D({ deploy:D({
+      'provision.sh':F('#!/bin/bash\n# GhostHour voice-ops provisioning helper  (internal)\n# pushes dialplan + pjsip config to the voice-ops jumphost\nset -e\nJUMP=10.13.20.9\n# TODO(secops): get this off the box, stop hardcoding the password!\nsshpass -p \''+DATA.breach.loot.voipadmin_secret+'\' ssh '+DATA.breach.loot.voipadmin_user+'@$JUMP \'/opt/voice/deploy.sh\'\n# provisioning marker: '+b64d(DATA.flags.discovery.b64)+'\n') }),
+      rsupport:D({ 'agent.conf':F('# GhostHour RemoteSupport Agent\nlisten=0.0.0.0:'+DATA.breach.rsupport.port+'\nrun_as='+DATA.breach.rsupport.svc_user+'\nallow_diag_exec=yes   ; passes the host arg straight to the shell (!)\n') })
+    });
+    root.ch.var.ch.log.ch['rsupport.log']=F(
+      '2026-12-09T20:01:40 rsupportd['+'812'+']: listening on 0.0.0.0:'+DATA.breach.rsupport.port+' as '+DATA.breach.rsupport.svc_user+'\n'+
+      '2026-12-09T20:03:11 rsupportd[812]: client 10.13.20.30 connected\n'+
+      '2026-12-09T20:03:19 rsupportd[812]: DIAG host="127.0.0.1; /bin/bash"\n'+
+      '2026-12-09T20:03:19 rsupportd[812]: exec /bin/sh -c \'ping -c1 127.0.0.1; /bin/bash\'  (uid=1000 '+DATA.breach.rsupport.svc_user+')\n'+
+      '2026-12-09T20:03:20 rsupportd[812]: diagnostic child spawned an interactive shell\n'+
+      '# INDICATOR: the DIAG/PING host argument is executed by a shell (allow_diag_exec=yes). Unauthenticated RCE.\n');
+  }
+
+  if(box==='voiceops01'){
+    root.ch.etc.ch.motd=F(
+      '######  voice-ops jumphost (voiceops01)  ######\n'+
+      ' office leg : 10.13.20.9     voice leg : 10.13.37.9\n'+
+      ' PBX        : 10.13.37.10    capture   : 10.13.37.20 (dumper)\n'+
+      ' ops note   : '+b64d(DATA.flags.lateral.b64)+'\n');
+    root.ch.etc.ch.asterisk=D({ 'pjsip_wizard.conf':F(
+      '[700]\ntype=endpoint\nmedia_encryption=sdes\n\n[701]\ntype=endpoint\nmedia_encryption=dtls\ndtls_cert_file=/etc/asterisk/keys/asterisk.pem\ndtls_verify=no        ; <-- accepts ANY peer DTLS fingerprint (MITM risk)\n') });
+    root.ch.var.ch.log.ch['auth.log']=F(
+      '2026-12-09T20:05:02 voiceops01 sshd[2291]: Accepted password for '+DATA.breach.loot.voipadmin_user+' from 10.13.20.15 port 51210 ssh2\n'+
+      '2026-12-09T20:05:02 voiceops01 sshd[2291]: pam_unix(sshd:session): session opened for user '+DATA.breach.loot.voipadmin_user+'(uid=1000)\n'+
+      '# INDICATOR: password auth accepted for '+DATA.breach.loot.voipadmin_user+' FROM the office workstation (10.13.20.15) — a leaked cleartext credential was reused.\n');
+  }
+
+  const envv={USER:user,HOME:'/home/'+user,SHELL:'/bin/bash',HOSTNAME:box,LANG:'en_US.UTF-8',
+    PATH:(hasTools?'/opt/ctf/tools:':'')+'/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',PWD:'/home/'+user,TERM:'xterm-256color'};
+
+  return {root, user, ip, mac:sp.mac, ip2:sp.ip2||null, mac2:sp.mac2||null, distro:sp.distro, uname:sp.uname, env:envv};
 }
-const FS={ attacker:makeFS('attacker'), dumper:makeFS('dumper') };
-const CWD={ attacker:'/home/attacker', dumper:'/home/dumper' };
-const ENV={
-  attacker:{USER:'attacker',HOME:'/home/attacker',SHELL:'/bin/bash',HOSTNAME:'attacker',LANG:'en_US.UTF-8',PATH:'/opt/ctf/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',PWD:'/home/attacker',TERM:'xterm-256color'},
-  dumper:{USER:'dumper',HOME:'/home/dumper',SHELL:'/bin/bash',HOSTNAME:'dumper',LANG:'en_US.UTF-8',PATH:'/opt/ctf/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',PWD:'/home/dumper',TERM:'xterm-256color'}
-};
+
+/* box registries — populated by initBoxes() once a track is chosen */
+let FS={}, CWD={}, ENV={};
+function initBoxes(track){
+  A.track=track;
+  const boxes = track==='breach' ? ['attacker','office01','voiceops01','dumper'] : ['attacker','dumper'];
+  FS={}; CWD={}; ENV={};
+  boxes.forEach(b=>{ const o=makeFS(b,track); FS[b]=o; ENV[b]=o.env; CWD[b]=o.env.HOME; });
+  A.box='attacker'; A.mode=null; A.ami={}; A.rsup={};
+  A.onpath=false; A.ipfwd=false; A.redirect=false; A.crack121=false; A.lootCred=false; A._sshpw=null; A.ownedJump=false;
+  A.harden={rsupportd:false,cred:false,dtls:false};
+}
 const fs=()=>FS[A.box], env=()=>ENV[A.box];
+
+/* =================== reachability =================== */
+function boxNets(b){ return b==='voiceops01'?['office','voice']:b==='office01'?['office']:b==='dumper'?['voice']:(A.track==='breach'?['office']:['voice']); }
+function netOfHost(h){ h=String(h).replace(/^.*@/,'');
+  if(/voiceops01|10\.13\.20\.9\b|10\.13\.37\.9\b/.test(h))return 'both';
+  if(/office01|10\.13\.20\.15\b/.test(h))return 'office';
+  if(/attacker/.test(h))return A.track==='breach'?'office':'voice';
+  if(/target|dumper|10\.13\.37\./.test(h))return 'voice';
+  if(/10\.13\.20\./.test(h))return 'office';
+  return 'any';
+}
+function canReach(h){ const n=netOfHost(h); if(n==='any'||n==='both')return true; return boxNets(A.box).includes(n); }
 
 /* path helpers */
 function normPath(p){
@@ -337,24 +501,23 @@ function normPath(p){
 }
 function getNode(abs){ return getNodeB(A.box,abs); }
 function normPathB(box,p){ if(!p)p='.'; if(p[0]==='~')p=ENV[box].HOME+p.slice(1); if(p[0]!=='/')p=CWD[box]+'/'+p; const out=[]; p.split('/').forEach(seg=>{if(seg===''||seg==='.')return;if(seg==='..')out.pop();else out.push(seg);}); return '/'+out.join('/'); }
-function getNodeB(box,abs){ if(abs==='/')return FS[box].root; let n=FS[box].root; for(const seg of abs.split('/')){ if(!seg)continue; if(n.t!=='d'||!n.ch[seg])return null; n=n.ch[seg]; } return n; }
+function getNodeB(box,abs){ if(!FS[box])return null; if(abs==='/')return FS[box].root; let n=FS[box].root; for(const seg of abs.split('/')){ if(!seg)continue; if(n.t!=='d'||!n.ch[seg])return null; n=n.ch[seg]; } return n; }
 function writeFileB(box,abs,content){ const i=abs.lastIndexOf('/'); const dir=abs.slice(0,i)||'/', base=abs.slice(i+1); const d=getNodeB(box,dir); if(!d||d.t!=='d')return false; d.ch[base]=F(content); return true; }
-function parseLoc(tok){ if(tok.includes(':')&&tok[0]!=='/'){ const i=tok.indexOf(':'); const h=tok.slice(0,i), path=tok.slice(i+1); const box=/dumper|10\.13\.37\.20/.test(h)?'dumper':/attacker|10\.13\.37\.30/.test(h)?'attacker':A.box; return {box,path}; } return {box:A.box,path:tok}; }
+function parseLoc(tok){ if(tok.includes(':')&&tok[0]!=='/'){ const i=tok.indexOf(':'); const h=tok.slice(0,i), path=tok.slice(i+1); const box=/dumper|10\.13\.37\.20/.test(h)?'dumper':/voiceops01|10\.13\.(20\.9|37\.9)/.test(h)?'voiceops01':/office01|10\.13\.20\.15/.test(h)?'office01':/attacker/.test(h)?'attacker':A.box; return {box,path}; } return {box:A.box,path:tok}; }
 function parentOf(abs){ const i=abs.lastIndexOf('/'); return {dir:abs.slice(0,i)||'/', base:abs.slice(i+1)}; }
-function ensureNode(abs){ return getNode(abs); }
 function writeFile(abs,content){ const {dir,base}=parentOf(abs); const d=getNode(dir); if(!d||d.t!=='d')return false; d.ch[base]=F(content); return true; }
-function listing(abs){ const n=getNode(abs); if(!n)return null; return n; }
 
 /* =================== terminal plumbing =================== */
 const term=document.getElementById('term'), cmd=document.getElementById('cmd'), ps1=document.getElementById('ps1');
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function out(html,cls){const d=document.createElement('div');d.className='line'+(cls?' '+cls:'');d.innerHTML=html;term.appendChild(d);term.scrollTop=term.scrollHeight;}
 function shortPath(){ const h=env().HOME, p=CWD[A.box]; return p===h?'~':(p.startsWith(h+'/')?'~'+p.slice(h.length):p); }
-function echoCmd(line){ out('<span class="host'+(A.box==='dumper'?' x':'')+'" style="color:'+(A.box==='dumper'?'var(--cyan)':'var(--green)')+'">'+A.box+'</span><span class="d">:'+esc(shortPath())+'$</span> '+esc(line)); }
-function setPS1(){ if(A.mode==='ami'){ ps1.innerHTML='<span class="mode">ami</span> <span class="host'+(A.box==='dumper'?' dumper':'')+'">'+A.box+'</span><span class="path">:&gt;</span>'; }
-  else ps1.innerHTML='<span class="host'+(A.box==='dumper'?' dumper':'')+'">'+A.box+'</span><span class="path">:'+esc(shortPath())+'$</span>'; }
+function echoCmd(line){ out('<span style="color:'+hostColor(A.box)+'">'+A.box+'</span><span class="d">:'+esc(shortPath())+'$</span> '+esc(line)); }
+function setPS1(){ const col=hostColor(A.box);
+  if(A.mode==='ami'){ ps1.innerHTML='<span class="mode">ami</span> <span style="color:'+col+'">'+A.box+'</span><span class="path">:&gt;</span>'; }
+  else if(A.mode==='rsupport'){ ps1.innerHTML='<span class="mode">rsupport</span><span class="path"> &gt;</span>'; }
+  else ps1.innerHTML='<span style="color:'+col+'">'+A.box+'</span><span class="path">:'+esc(shortPath())+'$</span>'; }
 async function sha256(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-const b64d=s=>{try{return atob(s)}catch(e){return''}};
 
 let HIST=[],hp=0;
 cmd.addEventListener('keydown',e=>{
@@ -379,10 +542,45 @@ function submitAmi(){ const a=A.ami, action=(a.action||'').toLowerCase();
   out('Response: Error','r');out('Message: Invalid/Unknown Manager Action: '+(a.action||'(none)'),'r');A.ami={_authed:true};
 }
 
+/* =================== RemoteSupport agent sub-mode (office01 RCE) =================== */
+function runInjected(c){
+  c=c.trim();
+  if(/^id\b/.test(c))out('uid=1000('+DATA.breach.rsupport.svc_user+') gid=1000('+DATA.breach.rsupport.svc_user+') groups=1000('+DATA.breach.rsupport.svc_user+')');
+  else if(/^whoami\b/.test(c))out(DATA.breach.rsupport.svc_user);
+  else if(/^uname\b/.test(c))out('Linux office01 5.15.0-91-generic x86_64 GNU/Linux');
+  else if(/^hostname\b/.test(c))out('office01');
+  else if(/cat\s+\/etc\/passwd/.test(c)){out('root:x:0:0:root:/root:/bin/bash');out(DATA.breach.rsupport.svc_user+':x:1000:1000:'+DATA.breach.rsupport.svc_user+':/home/'+DATA.breach.rsupport.svc_user+':/bin/bash');out('voipsvc:x:1001:1001:,,,:/home/voipsvc:/usr/sbin/nologin');}
+  else if(/^ls\b/.test(c))out('Documents  Downloads');
+  else if(/^pwd\b/.test(c))out('/');
+  else out('(output suppressed by the agent — spawn an interactive shell for a real session)');
+}
+function rsupLine(raw){ const line=raw.trim(); echoCmd(raw);
+  if(/^(quit|exit)$/i.test(line)){A.mode=null;A.rsup={};setPS1();out('connection closed by foreign host.','d');return;}
+  if(/^help$/i.test(line)){out('RemoteSupport commands:','d');out('  PING <host>   quick reachability check','d');out('  DIAG <host>   run network diagnostics against <host>','d');out('  QUIT','d');return;}
+  const m=line.match(/^(ping|diag)\s+(.+)$/i); if(!m){out('ERR unknown command (type HELP)','r');return;}
+  const arg=m[2]; const hostPart=arg.split(/[;|&`$]/)[0].trim();
+  const inj=arg.match(/[;|&`]|\$\(/);
+  if(!inj){ out('DIAG '+hostPart+': 3 packets transmitted, 3 received, 0% packet loss','d'); return; }
+  // injected payload (text after the first shell metacharacter)
+  let tail=arg.slice(arg.search(/[;|&`$]/)).replace(/^[;|&`]+/,'').replace(/^\$\(/,'').replace(/\)\s*$/,'').trim();
+  out('DIAG '+hostPart+': running diagnostics ...','d');
+  if(/(?:^|\/|\s)(?:sh|bash)(?:\b|$)/.test(tail)){
+    out('[!] host argument passed to /bin/sh -c (allow_diag_exec=yes)','a');
+    A.mode=null; A.box='office01'; CWD['office01']='/home/'+BOXUSER.office01; setPS1();
+    out('uid=1000('+DATA.breach.rsupport.svc_user+') gid=1000('+DATA.breach.rsupport.svc_user+') groups=1000('+DATA.breach.rsupport.svc_user+')','d');
+    out('[+] interactive shell on office01 as '+DATA.breach.rsupport.svc_user,'ok');
+    out('[+] foothold: '+b64d(DATA.flags.foothold.b64),'a');
+    out('(you have a shell. loot the box — look for how ops reach the voice side.)','d');
+    return;
+  }
+  out('[!] command injection executed as '+DATA.breach.rsupport.svc_user+':','a');
+  runInjected(tail);
+  out('(injection confirmed — you run as the service account. turn it into an interactive shell to operate.)','d');
+}
+
 /* =================== io + pipeline =================== */
 function termIO(){ return { write:(t,cls)=>{ String(t).split('\n').forEach(l=>out(esc(l),cls)); }, buf:null }; }
 function capIO(){ const buf=[]; return { write:(t)=>{ String(t).split('\n').forEach(l=>buf.push(l)); }, buf }; }
-function mkIO(capture){ return capture?capIO():termIO(); }
 
 /* tokenizer with quotes */
 function tokenize(str){ const t=[]; let cur='',q=null,i=0;
@@ -396,26 +594,34 @@ function tokenize(str){ const t=[]; let cur='',q=null,i=0;
 }
 
 function manText(t){ const docs={
-  nmap:['Network/version scanner. The sip-methods NSE sends OPTIONS and reports allowed methods and the Server/User-Agent banner.','https://nmap.org/nsedoc/scripts/sip-methods.html'],
+  nmap:['Network/version scanner. The sip-methods NSE sends OPTIONS and reports allowed methods and the Server/User-Agent banner. Point it at a CIDR to find live hosts and open ports.','https://nmap.org/nsedoc/scripts/sip-methods.html'],
   svmap:['SIPVicious scanner: find SIP devices on a range, print their User-Agent.','https://github.com/EnableSecurity/sipvicious'],
   svwar:['SIPVicious extension enumerator: which extensions exist and whether they need auth.','https://github.com/EnableSecurity/sipvicious'],
   svcrack:['SIPVicious online SIP digest password cracker.','https://github.com/EnableSecurity/sipvicious'],
-  nc:['Netcat — raw TCP/UDP sockets. Asterisk AMI is a line-based cleartext protocol on TCP/5038.','https://docs.asterisk.org/Configuration/Interfaces/Asterisk-Manager-Interface-AMI/'],
+  nc:['Netcat — raw TCP/UDP sockets. Asterisk AMI is a line-based cleartext protocol on TCP/5038. Line-based services (like a support agent) can be driven the same way.','https://docs.asterisk.org/Configuration/Interfaces/Asterisk-Manager-Interface-AMI/'],
+  sshpass:['Non-interactive SSH password helper: sshpass -p <pass> ssh user@host. A password you loot on one host is a key to the next.','https://linux.die.net/man/1/sshpass'],
+  ssh:['OpenSSH client. Move laterally with credentials you recover. From a dual-homed jumphost you reach networks your own box cannot.','https://man.openbsd.org/ssh'],
   tcpdump:['libpcap capture. On a hub you see traffic you are not addressed to; -w writes a pcap.','https://www.tcpdump.org/manpages/tcpdump.1.html'],
   tshark:['CLI Wireshark. Read a pcap, filter sip/sdp/rtp. SDES carries the SRTP key in the SDP a=crypto line.','https://www.wireshark.org/docs/man-pages/tshark.html'],
   'srtp-decrypt':['Decrypt SRTP given the master key. SDES hands you that key in cleartext SDP (RFC 4568).','https://datatracker.ietf.org/doc/html/rfc4568'],
   'rtp-extract':['Pull RTP from a (decrypted) pcap and decode PCMU to WAV.','https://www.wireshark.org/docs/man-pages/tshark.html'],
   transcribe:['Local offline speech-to-text (whisper.cpp).','https://github.com/ggerganov/whisper.cpp'],
   arpspoof:['Poison ARP caches to get on-path between two hosts on the segment.','https://su-root.co.uk/2016/06/arp-spoofing/'],
-  'dtls-mitm':['DTLS-SRTP MITM proxy. DTLS-SRTP (RFC 5763) ties trust to the a=fingerprint in cleartext SIP — rewrite it and terminate DTLS on both legs.','https://datatracker.ietf.org/doc/html/rfc5763'],
+  'dtls-mitm':['DTLS-SRTP MITM proxy. DTLS-SRTP (RFC 5763) ties trust to the a=fingerprint in cleartext SIP — rewrite it and terminate DTLS on both legs. Only works while the PBX does not verify the fingerprint.','https://datatracker.ietf.org/doc/html/rfc5763'],
   hashcat:['Password recovery. Mode 11400 = SIP digest authentication.','https://hashcat.net/wiki/doku.php?id=example_hashes'],
-  sipexer:['Modern SIP CLI: craft/send SIP requests (OPTIONS, MESSAGE, INVITE, REGISTER...).','https://github.com/miconda/sipexer']};
+  sipexer:['Modern SIP CLI: craft/send SIP requests (OPTIONS, MESSAGE, INVITE, REGISTER...).','https://github.com/miconda/sipexer'],
+  rsupportd:['A (fictional, deliberately vulnerable) remote-support agent on tcp/7070. Its PING/DIAG host argument is handed to a shell unsanitised — classic OS command injection (CWE-78).','https://owasp.org/www-community/attacks/Command_Injection'],
+  systemctl:['Control systemd services. Stopping/disabling a vulnerable unit removes the attack surface it exposes.','https://www.freedesktop.org/software/systemd/man/systemctl.html'],
+  passwd:['Change a user password. Rotate any credential that has leaked in cleartext so stolen copies stop working.','https://man7.org/linux/man-pages/man1/passwd.1.html'],
+  pbxctl:['GhostHour PBX admin CLI (manage endpoints from the ops jumphost). DTLS-SRTP trust hinges on dtls_verify — see RFC 5763 / PJSIP docs.','https://docs.asterisk.org/Configuration/Channel-Drivers/PJSIP/'],
+  harden:['Lab posture check: verifies the controls that break the office->jumphost->PBX chain. It reports, it does not fix — read the indicators in the logs and apply each control yourself.','https://www.cisecurity.org/controls']};
   return docs[t];
 }
 
 /* =================== commands =================== */
 const C={};  // name -> fn(args, io)
 function reqBox(host,io){ if(A.box!==host){io.write(host==='dumper'?'this runs on the dumper — ssh dumper first':'switch back: ssh attacker','r');return false;} return true; }
+function reqVoiceOps(io){ if(boxNets(A.box).includes('voice')&&A.box!=='dumper')return true; io.write(A.track==='breach'?'this runs from the voice segment — pivot to the voice-ops jumphost first':'switch back: ssh attacker','r'); return false; }
 function findPcap(name){ for(const p of [CWD[A.box]+'/'+name, env().HOME+'/captures/'+name, '/var/captures/'+name]){ if(getNode(p))return p; } return null; }
 
 /* --- filesystem / shell builtins --- */
@@ -466,8 +672,8 @@ C.cp=(a,io)=>{ const f=a.filter(x=>x[0]!=='-'); if(f.length<2){io.write('usage: 
 C.mv=(a,io)=>{ const f=a.filter(x=>x[0]!=='-'); if(f.length<2){io.write('usage: mv SRC DST','d');return;} C.cp(f,io); C.rm([f[0]],io); };
 C.echo=(a,io)=>io.write(a.join(' '));
 C.clear=()=>{term.innerHTML='';};
-C.whoami=(a,io)=>io.write(A.box);
-C.id=(a,io)=>io.write('uid=1000('+A.box+') gid=1000('+A.box+') groups=1000('+A.box+'),27(sudo),'+(A.box==='attacker'?'metasploit':'pcap'));
+C.whoami=(a,io)=>io.write(BOXUSER[A.box]||A.box);
+C.id=(a,io)=>{ const u=BOXUSER[A.box]||A.box; io.write('uid=1000('+u+') gid=1000('+u+') groups=1000('+u+')'+(A.box==='office01'?'':',27(sudo)')+(A.box==='attacker'?',metasploit':A.box==='dumper'?',pcap':'')); };
 C.uname=(a,io)=>{ io.write(a.includes('-a')?fs().uname:(a.includes('-r')?fs().uname.split(' ')[2]:'Linux')); };
 C.hostname=(a,io)=>io.write(A.box);
 C.env=(a,io)=>{ Object.entries(env()).forEach(([k,v])=>io.write(k+'='+v)); };
@@ -478,48 +684,91 @@ C.which=(a,io)=>{ a.forEach(n=>{ const paths=['/opt/ctf/tools/'+n,'/usr/bin/'+n,
 C.date=(a,io)=>io.write(new Date().toString());
 C.df=(a,io)=>{io.write('Filesystem     1K-blocks    Used Available Use% Mounted on');io.write('/dev/vda1        8123456 2104992   5584104  28% /');};
 C.ps=(a,io)=>{ io.write('  PID TTY          TIME CMD');
-  const base=[['1','?','/sbin/init'],['421','?','/lib/systemd/systemd-journald'],['召','?','']];
-  const list=A.box==='dumper'?[['1','?','/sbin/init'],['512','?','systemd-networkd'],['880','?','dhclient eth0'],['1337','pts/0','-bash'],['1412','pts/0','ps']]
+  const list = A.box==='office01'?[['1','?','/sbin/init'],['812','?','/usr/sbin/rsupportd'],['903','?','systemd-journald'],['1337','pts/0','-bash'],['1490','pts/0','ps']]
+    : A.box==='voiceops01'?[['1','?','/sbin/init'],['511','?','sshd: /usr/sbin/sshd'],['744','?','asterisk -g'],['1337','pts/0','-bash'],['1490','pts/0','ps']]
+    : A.box==='dumper'?[['1','?','/sbin/init'],['512','?','systemd-networkd'],['880','?','dhclient eth0'],['1337','pts/0','-bash'],['1412','pts/0','ps']]
     :[['1','?','/sbin/init'],['540','?','NetworkManager'],['902','?','dbus-daemon'],['1337','pts/0','-bash'],['1490','pts/0','ps']];
   list.forEach(r=>io.write(r[0].padStart(5)+' '+r[1].padEnd(8)+' 00:00:00 '+r[2])); };
 C.top=C.ps;
 C.ss=(a,io)=>{ io.write('Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port');
   io.write('tcp   LISTEN 0      128    0.0.0.0:22         0.0.0.0:*');
+  if(A.box==='office01'&&!A.harden.rsupportd)io.write('tcp   LISTEN 0      64     0.0.0.0:'+DATA.breach.rsupport.port+'       0.0.0.0:*  (rsupportd)','a');
   if(A.box==='dumper')io.write('udp   UNCONN 0      0      0.0.0.0:bootpc     0.0.0.0:*');
-  io.write('# the PBX (10.13.37.10) exposes sip/5060 udp, ami/5038 tcp, ari/8088 tcp — scan it, it is not local'); };
+  if(boxNets(A.box).includes('voice'))io.write('# the PBX (10.13.37.10) exposes sip/5060 udp, ami/5038 tcp, ari/8088 tcp — scan it, it is not local','d'); };
 C.netstat=C.ss;
-C.ip=(a,io)=>{ if(a[0]==='a'||a[0]==='addr'||!a.length){ io.write('1: lo: <LOOPBACK,UP> mtu 65536'); io.write('    inet 127.0.0.1/8 scope host lo');
-    io.write('2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500'); io.write('    link/ether '+fs().mac+' brd ff:ff:ff:ff:ff:ff'); io.write('    inet '+fs().ip+'/24 brd 10.13.37.255 scope global eth0'); }
-  else if(a[0]==='r'||a[0]==='route'){ io.write('default via 10.13.37.1 dev eth0 (no route in lab mode)'); io.write('10.13.37.0/24 dev eth0 proto kernel scope link src '+fs().ip); }
+C.ip=(a,io)=>{ const d=fs();
+  if(a[0]==='a'||a[0]==='addr'||!a.length){ io.write('1: lo: <LOOPBACK,UP> mtu 65536'); io.write('    inet 127.0.0.1/8 scope host lo');
+    io.write('2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500'); io.write('    link/ether '+d.mac+' brd ff:ff:ff:ff:ff:ff'); io.write('    inet '+d.ip+'/24 scope global eth0');
+    if(d.ip2){ io.write('3: eth1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500'); io.write('    link/ether '+d.mac2+' brd ff:ff:ff:ff:ff:ff'); io.write('    inet '+d.ip2+'/24 scope global eth1'); } }
+  else if(a[0]==='r'||a[0]==='route'){ io.write(d.ip.replace(/\.\d+$/,'.0')+'/24 dev eth0 proto kernel scope link src '+d.ip); if(d.ip2)io.write(d.ip2.replace(/\.\d+$/,'.0')+'/24 dev eth1 proto kernel scope link src '+d.ip2); }
   else io.write('Usage: ip [ a | route ]'); };
-C.ifconfig=(a,io)=>{ io.write('eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500'); io.write('        inet '+fs().ip+'  netmask 255.255.255.0  broadcast 10.13.37.255'); io.write('        ether '+fs().mac+'  txqueuelen 1000  (Ethernet)'); io.write('lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536'); io.write('        inet 127.0.0.1  netmask 255.0.0.0'); };
-C.ping=(a,io)=>{ const h=a.find(x=>x[0]!=='-'); if(!h){io.write('usage: ping <host>','d');return;} if(/10\.13\.37\.(10|20|30)/.test(h)||/target|dumper|attacker/.test(h)){ for(let i=0;i<3;i++)io.write('64 bytes from '+h+': icmp_seq='+(i+1)+' ttl=64 time=0.3'+i+' ms'); } else io.write('ping: '+h+': Network is unreachable (isolated hub)','d'); };
+C.ifconfig=(a,io)=>{ const d=fs(); io.write('eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500'); io.write('        inet '+d.ip+'  netmask 255.255.255.0'); io.write('        ether '+d.mac+'  txqueuelen 1000  (Ethernet)');
+  if(d.ip2){ io.write('eth1: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500'); io.write('        inet '+d.ip2+'  netmask 255.255.255.0'); io.write('        ether '+d.mac2+'  txqueuelen 1000  (Ethernet)'); }
+  io.write('lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536'); io.write('        inet 127.0.0.1  netmask 255.0.0.0'); };
+C.ping=(a,io)=>{ const h=a.find(x=>x[0]!=='-'); if(!h){io.write('usage: ping <host>','d');return;}
+  if(/10\.13\.(37|20)\.|target|dumper|attacker|office01|voiceops01/.test(h)){
+    if(!canReach(h)){io.write('ping: '+h+': Network is unreachable (no route from this segment)','d');return;}
+    for(let i=0;i<3;i++)io.write('64 bytes from '+h+': icmp_seq='+(i+1)+' ttl=64 time=0.3'+i+' ms'); }
+  else io.write('ping: '+h+': Network is unreachable (isolated lab)','d'); };
 C.sudo=(a,io)=>{ if(!a.length){io.write('usage: sudo <command>','d');return;} run(a.join(' ')); };
 C.man=(a,io)=>{ const t=a[0]||''; const d=manText(t); if(d){io.write(d[0],'d');io.write('docs: '+d[1],'c');} else if(C[t]){io.write(t+': shell builtin / coreutil. Use --help conventions; this is a simulated box.','d');} else io.write('No manual entry for '+t,'r'); };
-C.help=(a,io)=>{ io.write('This is a simulated Kali/Debian box, not a walkthrough.','m');
+C.help=(a,io)=>{ io.write('This is a simulated box, not a walkthrough.','m');
   io.write('shell: ls cd pwd cat head tail grep find file strings xxd mkdir touch rm cp mv echo env export history which ps ss ip ifconfig id uname ping clear','d');
-  io.write('recon: /opt/ctf/tools (nmap svmap svwar svcrack tcpdump tshark srtp-decrypt rtp-extract transcribe arpspoof dtls-mitm hashcat sipexer)','d');
-  io.write('meta:  objectives · man <tool> · ssh dumper|attacker · submit FLAG{...}','d');
+  if(getNode('/opt/ctf/tools'))io.write('toolkit: /opt/ctf/tools  (man <tool> for real docs)','d');
+  else io.write('(no offensive toolkit on this host — enumerate it, loot it, and pivot)','d');
+  if(A.track==='breach'){ io.write('breach: nmap the office segment · nc <host> '+DATA.breach.rsupport.port+' (support agent) · sshpass -p .. ssh user@host · pivot to the jumphost','d');
+    io.write('blue:   read the logs, then systemctl / passwd / pbxctl on the right host, then: harden','d'); }
+  io.write('meta:  objectives · man <tool> · submit FLAG{...}','d');
   io.write('Pipes and > redirection work: e.g.  strings ~/captures/lab.pcap | grep crypto','d'); };
 C.objectives=(a,io)=>OBJ.forEach(o=>io.write('  ['+(S.solved[o.id]?'x':' ')+'] '+o.n+'. '+o.t+' — '+o.s));
 C.reset=(a,io)=>{S.solved={};saveState();renderLadder();updateChips();io.write('practice progress cleared.');};
-C.ssh=(a,io)=>{ const t=a[a.length-1]; const host=/dumper/.test(t)?'dumper':(/attacker/.test(t)?'attacker':null);
-  if(!host){io.write('usage: ssh dumper | ssh attacker','r');return;} A.box=host; setPS1(); io.write('Linux '+host+' '+fs().uname.split(' ')[2]+'  (hub 10.13.37.0/24)','d'); io.write('Last login: Tue Dec  9 20:14 from 10.13.37.'+(host==='dumper'?'30':'20'),'d'); };
+
+C.sshpass=(a,io)=>{ const joined=a.join(' '); const pm=joined.match(/-p\s+(\S+)/); A._sshpw=pm?pm[1].replace(/^['"]|['"]$/g,''):null;
+  const i=a.findIndex(x=>x==='ssh'); if(i<0){io.write('usage: sshpass -p <password> ssh user@host','d');A._sshpw=null;return;}
+  C.ssh(a.slice(i+1),io); A._sshpw=null; };
+C.ssh=(a,io)=>{ const t=a[a.length-1]; if(!t){io.write('usage: ssh [user@]host','d');return;} const user=(t.match(/^([^@]+)@/)||[])[1]||null; const host=t.replace(/^[^@]+@/,'');
+  const target = /dumper|10\.13\.37\.20/.test(host)?'dumper' : /voiceops01|10\.13\.(20\.9|37\.9)\b/.test(host)?'voiceops01' : /office01|10\.13\.20\.15/.test(host)?'office01' : /attacker|10\.13\.(37|20)\.30/.test(host)?'attacker':null;
+  if(!target){io.write('ssh: Could not resolve hostname '+host,'r');return;}
+  if(!FS[target]){io.write('ssh: connect to host '+host+': No route to host','r');return;}
+  if(!canReach(host)){io.write('ssh: connect to host '+host+' port 22: No route to host','r');if(A.track==='breach'&&target==='target'){}return;}
+  if(target==='office01'){io.write('support@10.13.20.15: Permission denied (publickey,password).','r');io.write('(no SSH creds for office01 — initial access is via the support agent on '+DATA.breach.rsupport.port+')','d');return;}
+  if(target==='voiceops01'){
+    if(A.harden.cred){io.write((user||'voipadmin')+'@'+host+': Permission denied (password).  (the credential was rotated)','r');return;}
+    if(!A.ownedJump && A._sshpw!==DATA.breach.loot.voipadmin_secret){io.write((user||'voipadmin')+'@'+host+': Permission denied (password).','r');io.write('(voiceops01 wants a password — did you find one on the workstation? pass it: sshpass -p \'...\' ssh '+(user||'voipadmin')+'@'+host+')','d');return;}
+    A.ownedJump=true;
+  }
+  A.box=target; if(!CWD[target])CWD[target]=ENV[target].HOME; setPS1();
+  io.write('Linux '+target+' '+fs().uname.split(' ')[2]+(target==='voiceops01'?'  (jumphost: office 10.13.20.9 / voice 10.13.37.9)':'  (lab)'),'d');
+  io.write('Last login: Tue Dec  9 20:14','d');
+  if(target==='voiceops01'){ const motd=getNodeB('voiceops01','/etc/motd'); if(motd){io.write(''); motd.c.replace(/\n$/,'').split('\n').forEach(l=>io.write(l, /ops note/.test(l)?'a':'d')); } }
+};
 
 /* --- CTF tools --- */
-C.nmap=(a,io)=>{ const s=a.join(' '); if(!/10\.13\.37\.10/.test(s)){io.write('Usage: nmap -sU -p 5060 --script sip-methods <host>','d');return;}
+C.nmap=(a,io)=>{ const s=a.join(' ');
+  if(/10\.13\.20\.(15\b|0\/24)|office01/.test(s)){
+    if(!canReach('10.13.20.15')){io.write('nmap: no route to the office segment from here','r');return;}
+    io.write('Starting Nmap 7.94 ( https://nmap.org )');
+    io.write('Nmap scan report for office01 (10.13.20.15)');
+    io.write('Host is up (0.00042s latency).');
+    io.write('PORT     STATE SERVICE');
+    io.write('22/tcp   open  ssh','d');
+    io.write('7070/tcp open  rsupport   '+DATA.breach.rsupport.banner,'g');
+    io.write('MAC Address: 52:54:00:13:20:15');
+    io.write('(7070 speaks a line protocol — connect to it and read HELP)','d'); return; }
+  if(!/10\.13\.37\.10/.test(s)){io.write('Usage: nmap -sU -p 5060 --script sip-methods <host>   (or scan a CIDR: nmap <net>/24)','d');return;}
+  if(!canReach('10.13.37.10')){io.write('nmap: no route to 10.13.37.10 — you are in the office segment. pivot through the voice-ops jumphost (10.13.20.9) first.','r');return;}
   if(!/sip-methods/.test(s)||!/-p\s*5060/.test(s)||!/-sU/.test(s)){io.write('Nmap scan report for 10.13.37.10');io.write('Note: SIP is UDP/5060. Try -sU -p 5060 --script sip-methods.','d');return;}
   io.write('Starting Nmap 7.94 ( https://nmap.org )'); io.write('Nmap scan report for target (10.13.37.10)'); io.write('PORT     STATE SERVICE'); io.write('5060/udp open  sip','g');
   io.write('| sip-methods:'); io.write('|   Allow: INVITE, ACK, CANCEL, OPTIONS, BYE, REGISTER, MESSAGE, SUBSCRIBE');
   io.write('|_  Server: '+DATA.sip.server_banner+' / '+b64d(DATA.flags.recon.b64),'a'); io.write('MAC Address: 52:54:00:13:37:10'); };
-C.svmap=(a,io)=>{ if(!a.length){io.write('usage: svmap <cidr|host>','d');return;} io.write('| SIP Device  | User Agent                        | Fingerprint |'); io.write('------------------------------------------------------------------'); io.write('| 10.13.37.10 | '+DATA.sip.server_banner+' | disabled    |','g'); };
-C.svwar=(a,io)=>{ if(!/10\.13\.37\.10/.test(a.join(' '))){io.write('usage: svwar -e<range> <host>','d');return;} io.write('| Extension | Authentication |'); DATA.sip.extensions.forEach(e=>io.write('| '+e.ext+'       | '+e.auth+'   |  ('+e.note+')')); };
+C.svmap=(a,io)=>{ if(!a.length){io.write('usage: svmap <cidr|host>','d');return;} if(!canReach('10.13.37.10')){io.write('svmap: no SIP devices reachable from this segment — pivot to the voice side','r');return;} io.write('| SIP Device  | User Agent                        | Fingerprint |'); io.write('------------------------------------------------------------------'); io.write('| 10.13.37.10 | '+DATA.sip.server_banner+' | disabled    |','g'); };
+C.svwar=(a,io)=>{ if(!/10\.13\.37\.10/.test(a.join(' '))){io.write('usage: svwar -e<range> <host>','d');return;} if(!canReach('10.13.37.10')){io.write('svwar: no route to 10.13.37.10 — pivot to the voice side first','r');return;} io.write('| Extension | Authentication |'); DATA.sip.extensions.forEach(e=>io.write('| '+e.ext+'       | '+e.auth+'   |  ('+e.note+')')); };
 C.svcrack=(a,io)=>{ const s=a.join(' '); if(!/-u\s*12[01]/.test(s)||!/10\.13\.37\.10/.test(s)){io.write('usage: svcrack -u<ext> -d <wordlist> <host>','d');return;} io.write('(online SIP digest brute. For 121 you can also crack offline from a captured REGISTER: hashcat -m 11400)','d'); };
 C.tcpdump=(a,io)=>{ if(!reqBox('dumper',io))return; const s=a.join(' '); const m=s.match(/-w\s+(\S+)/); if(!m){io.write('usage: tcpdump -i eth0 -w <file>','d');return;}
   io.write('tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes','d'); io.write('(the lab places two secure calls on a timer: 120->700 SDES, 121->701 DTLS)','d');
   const fn=m[1]; const abs=normPath(fn.includes('/')?fn:'/var/captures/'+fn);
   setTimeout(()=>{ writeFile(abs,SIP_STRINGS.join('\n')); writeFile('/var/captures/lab.pcap',SIP_STRINGS.join('\n'));
-    out('1842 packets captured','d'); out('1842 packets received by filter','d'); out('wrote '+abs+'  (SIP + SRTP, 2 calls)','g'); out('move it to the attacker to crack:  scp '+abs.replace('/var/captures/','ctf@dumper:/var/captures/')+' ~/captures/','d'); },900); };
+    out('1842 packets captured','d'); out('1842 packets received by filter','d'); out('wrote '+abs+'  (SIP + SRTP, 2 calls)','g'); out('move it to your attack box to crack:  scp '+abs.replace('/var/captures/','ctf@dumper:/var/captures/')+' ~/captures/','d'); },900); };
 C.scp=(a,io)=>{ const f=a.filter(x=>x[0]!=='-'); if(f.length<2){io.write('usage: scp [user@]host:SRC DST   (e.g. scp ctf@dumper:/var/captures/lab.pcap ~/captures/)','d');return;}
   const s=parseLoc(f[0]), d=parseLoc(f[1]); const srcAbs=normPathB(s.box,s.path); const sn=getNodeB(s.box,srcAbs);
   if(!sn||sn.t!=='f'){io.write('scp: '+f[0]+': No such file or directory (capture on the dumper first)','r');return;}
@@ -532,48 +781,82 @@ C.tshark=(a,io)=>{ const s=a.join(' '); const m=s.match(/-r\s+(\S+)/); if(!m){io
   io.write('    a=crypto:1 '+DATA.calls.sdes.crypto_suite+' inline:'+DATA.calls.sdes.inline_key,'a');
   io.write('  121 → 701  INVITE   SDP offer: RTP/SAVPF','c'); io.write('    a=setup:actpass'); io.write('    a=fingerprint:'+DATA.calls.dtls.fingerprint,'d'); io.write('    (no key in the 701 SDP — DTLS negotiates it inside the handshake)','d');
   io.write('  120 → 700  MESSAGE  Content-Type: text/plain  body="UNLOCK"','c');
-  // make the 121 REGISTER digest available as a file (realistic: lifted from the capture)
-  writeFile('/home/attacker/sip121.hash', DATA.sip_digest_hash_121+'\n'); if(A.box==='attacker'&&!getNode(CWD[A.box]+'/sip121.hash')){} };
+  writeFile(env().HOME+'/sip121.hash', DATA.sip_digest_hash_121+'\n'); io.write('(lifted the 121 REGISTER digest → '+env().HOME+'/sip121.hash)','d'); };
 C['srtp-decrypt']=(a,io)=>{ const s=a.join(' '); const pm=s.match(/--pcap\s+(\S+)/); const km=s.match(/--key\s+(\S+)/);
   if(!pm){io.write('usage: srtp-decrypt --pcap <file> --key <inline-b64> [--out out.pcap]','d');return;}
   const p=findPcap(pm[1].split('/').pop()); if(!p){io.write('srtp-decrypt: '+pm[1]+': No such file','r');return;}
   if(!km){io.write('srtp-decrypt: missing --key. The SDES master key is in the SDP a=crypto line.','d');io.write('hint: tshark -r '+pm[1]+' -Y sdp   (or: strings '+pm[1]+' | grep crypto)','d');return;}
-  if(km[1]===DATA.calls.sdes.inline_key){ const out=(s.match(/--out\s+(\S+)/)||[])[1]||'sdes.pcap'; writeFile(normPath(out),'[decrypted RTP PCMU 120->700]\n');
-    io.write('[*] stream 120->700 (ssrc 0x1a2b3c4d): SDES master key loaded','d'); io.write('[+] AES_CM_128_HMAC_SHA1_80 auth OK — wrote '+out,'g'); }
+  if(km[1]===DATA.calls.sdes.inline_key){ const o=(s.match(/--out\s+(\S+)/)||[])[1]||'sdes.pcap'; writeFile(normPath(o),'[decrypted RTP PCMU 120->700]\n');
+    io.write('[*] stream 120->700 (ssrc 0x1a2b3c4d): SDES master key loaded','d'); io.write('[+] AES_CM_128_HMAC_SHA1_80 auth OK — wrote '+o,'g'); }
   else io.write('[-] key rejected: SRTP auth failed (wrong master key)','r'); };
 C['rtp-extract']=(a,io)=>{ const t=a.find(x=>x[0]!=='-')||'sdes.pcap'; const n=getNode(normPath(t)); if(!n){io.write('rtp-extract: '+t+': no such file (decrypt the SDES stream first)','r');return;}
-  const out=(a.join(' ').match(/--out\s+(\S+)/)||[])[1]||'stream-0.wav'; writeFile(normPath(out),'RIFF....WAVEfmt G711u....[6.2s audio]'); io.write('decoding RTP PCMU/8000 → '+out+'  (6.2s)','g'); };
+  const o=(a.join(' ').match(/--out\s+(\S+)/)||[])[1]||'stream-0.wav'; writeFile(normPath(o),'RIFF....WAVEfmt G711u....[6.2s audio]'); io.write('decoding RTP PCMU/8000 → '+o+'  (6.2s)','g'); };
 C.transcribe=(a,io)=>{ const t=a.find(x=>x[0]!=='-'); if(!t){io.write('usage: transcribe <wav>','d');return;} const n=getNode(normPath(t)); if(!n){io.write('transcribe: '+t+': no such file','r');return;}
   io.write('whisper.cpp (base.en, local, no network) ...','d'); io.write('> "the flag is '+b64d(DATA.flags.sdes.b64)+'"','a'); };
-C.arpspoof=(a,io)=>{ if(!reqBox('attacker',io))return; const s=a.join(' '); if(!/-t\s*10\.13\.37\./.test(s)){io.write('usage: arpspoof -i eth0 -t <victim> <peer>','d');return;}
-  A.onpath=true; io.write('52:54:00:13:37:30 is-at (spoofed) ... poisoning both legs on the hub','d'); io.write('(you are on-path. forward packets or you blackhole the call)','d'); };
+C.arpspoof=(a,io)=>{ if(!reqVoiceOps(io))return; const s=a.join(' '); if(!/-t\s*10\.13\.37\./.test(s)){io.write('usage: arpspoof -i eth0 -t <victim> <peer>','d');return;}
+  A.onpath=true; io.write((fs().mac2||fs().mac)+' is-at (spoofed) ... poisoning both legs on the hub','d'); io.write('(you are on-path. forward packets or you blackhole the call)','d'); };
 C.sysctl=(a,io)=>{ if(/net\.ipv4\.ip_forward=1/.test(a.join(' '))){A.ipfwd=true;writeFile('/proc/sys/net/ipv4/ip_forward','1\n');io.write('net.ipv4.ip_forward = 1');} else io.write('try: sysctl -w net.ipv4.ip_forward=1','d'); };
 C.iptables=(a,io)=>{ if(/REDIRECT|DNAT|NFQUEUE/.test(a.join(' '))){A.redirect=true;io.write('(media redirected to your proxy)','d');} else io.write('',''); };
-C['dtls-mitm']=(a,io)=>{ if(!reqBox('attacker',io))return;
+C['dtls-mitm']=(a,io)=>{ if(!reqVoiceOps(io))return;
+  if(A.harden.dtls){io.write('[-] DTLS handshake: peer fingerprint ≠ a=fingerprint and the PBX has dtls_verify=yes → rejected.','r');io.write('[-] MITM blocked. (someone turned on fingerprint verification)','r');return;}
   if(!A.onpath){io.write('dtls-mitm: not on-path. arpspoof the two legs first.','r');return;}
   if(!A.ipfwd||!A.redirect){io.write('dtls-mitm: enable ip_forward=1 and redirect the media to the proxy first.','r');return;}
   io.write('DTLS-SRTP MITM proxy up on both legs','d'); io.write('[*] 121 leg: offered our cert; a=fingerprint rewritten in the cleartext SDP','d'); io.write('[*] target dtls_verify=no → our fingerprint accepted','d'); io.write('[+] DTLS handshake terminated on both legs — SRTP keys in hand','g'); io.write('[+] 121→701 media decrypted. spoken: '+b64d(DATA.flags.dtls.b64),'a'); };
-C.hashcat=(a,io)=>{ if(!reqBox('attacker',io))return; const s=a.join(' '); if(!/-m\s*11400/.test(s)||!/sip121\.hash/.test(s)){io.write('usage: hashcat -m 11400 <hashfile> <wordlist>','d');io.write('(mode 11400 = SIP digest. grab ext 121 REGISTER from the capture: tshark reveals it → ~/sip121.hash)','d');return;}
-  if(!getNode('/home/attacker/sip121.hash')||!getNode('/home/attacker/sip121.hash').c){io.write('hashcat: sip121.hash is empty — analyse the capture first (tshark) to lift the 121 REGISTER digest','r');return;}
+C.hashcat=(a,io)=>{ if(!reqVoiceOps(io))return; const s=a.join(' '); if(!/-m\s*11400/.test(s)||!/sip121\.hash/.test(s)){io.write('usage: hashcat -m 11400 <hashfile> <wordlist>','d');io.write('(mode 11400 = SIP digest. grab ext 121 REGISTER from the capture: tshark reveals it → ~/sip121.hash)','d');return;}
+  const hn=getNode(env().HOME+'/sip121.hash'); if(!hn||!hn.c){io.write('hashcat: sip121.hash not found/empty — analyse the capture first (tshark) to lift the 121 REGISTER digest','r');return;}
   io.write('hashcat (v6.2.6) starting... mode 11400 (SIP digest authentication)','d'); setTimeout(()=>{A.crack121=true;out('121...:'+DATA.dtls_cracked_secret,'g');out('Recovered......: 1/1 (100.00%)','d');out('now register as a 2nd contact for 121 and dial 701 over your own DTLS leg: sipexer -mt REGISTER / INVITE','d');},800); };
 C.sipexer=(a,io)=>{ const s=a.join(' ');
-  if(/-mt\s*MESSAGE/i.test(s)){ if(!/-mb\s*UNLOCK/i.test(s)){io.write('SIP/2.0 202 Accepted  (no action — the body was not the magic word you saw in the capture)','d');return;} io.write('SIP/2.0 200 OK','g'); io.write('(reply body) '+b64d(DATA.flags.replay.b64),'a'); return; }
-  if(/-mt\s*(REGISTER|INVITE)/i.test(s)){ if(!A.crack121){io.write('SIP/2.0 401 Unauthorized  (you need ext 121 secret — crack it first)','r');return;} io.write('SIP/2.0 200 OK  — registered as 121 (2nd contact); INVITE 701 over your DTLS leg','g'); io.write('[+] media: '+b64d(DATA.flags.dtls.b64),'a'); return; }
+  if(/-mt\s*MESSAGE/i.test(s)){ if(!canReach('10.13.37.10')){io.write('sipexer: no route to 10.13.37.10 — pivot to the voice side','r');return;} if(!/-mb\s*UNLOCK/i.test(s)){io.write('SIP/2.0 202 Accepted  (no action — the body was not the magic word you saw in the capture)','d');return;} io.write('SIP/2.0 200 OK','g'); io.write('(reply body) '+b64d(DATA.flags.replay.b64),'a'); return; }
+  if(/-mt\s*(REGISTER|INVITE)/i.test(s)){ if(!reqVoiceOps(io))return; if(!A.crack121){io.write('SIP/2.0 401 Unauthorized  (you need ext 121 secret — crack it first)','r');return;} io.write('SIP/2.0 200 OK  — registered as 121 (2nd contact); INVITE 701 over your DTLS leg','g'); io.write('[+] media: '+b64d(DATA.flags.dtls.b64),'a'); return; }
   io.write('usage: sipexer -mt <METHOD> [-mb <body>] sip:<host>','d'); };
 
+/* --- blue team / hardening --- */
+C.systemctl=(a,io)=>{ const s=a.join(' '); const m=s.match(/^(stop|disable|start|status)\s+(\S+)/);
+  if(!m){io.write('usage: systemctl <stop|disable|status> <unit>','d');return;}
+  const act=m[1], unit=m[2];
+  if(!/rsupport/.test(unit)){io.write('Unit '+unit+' could not be found.','d');return;}
+  if(A.box!=='office01'){io.write('systemctl: rsupportd runs on office01 — stop it there','r');return;}
+  if(act==='status'){io.write('● rsupportd.service - GhostHour RemoteSupport Agent');io.write('   Active: '+(A.harden.rsupportd?'inactive (dead)':'active (running)'),A.harden.rsupportd?'d':'g');return;}
+  if(act==='start'){A.harden.rsupportd=false;io.write('(rsupportd started)','d');return;}
+  A.harden.rsupportd=true; io.write('(rsupportd '+act+'d — the vulnerable DIAG/PING agent is down; port '+DATA.breach.rsupport.port+' closed)','g'); checkHarden(io); };
+C.passwd=(a,io)=>{ const u=a.find(x=>x[0]!=='-')||BOXUSER[A.box];
+  if(A.box!=='voiceops01'){io.write('passwd: rotate the leaked credential on the host it belongs to (the voice-ops jumphost)','r');return;}
+  if(!/voipadmin/.test(u)){io.write('passwd: which account leaked? rotate the one whose cleartext password you found','d');return;}
+  A.harden.cred=true; io.write('passwd: password updated successfully for voipadmin','g'); io.write('(the cleartext secret in office01:'+DATA.breach.loot.cred_path+' is now stale)','d'); checkHarden(io); };
+C.pbxctl=(a,io)=>{ if(A.box!=='voiceops01'){io.write('pbxctl: manage the PBX from the voice-ops jumphost','r');return;}
+  const s=a.join(' ');
+  if(!a.length||/^(show|get)\b/.test(s)){io.write('endpoint 701: media_encryption=dtls  dtls_verify='+(A.harden.dtls?'yes':'no'),A.harden.dtls?'g':'a');io.write('endpoint 700: media_encryption=sdes','d');return;}
+  if(/set\s+70[01]\s+dtls_verify\s+(yes|on|true)/i.test(s)||/dtls_verify\s*=?\s*(yes|on|true)/i.test(s)){
+    A.harden.dtls=true; const n=getNodeB('voiceops01','/etc/asterisk/pjsip_wizard.conf'); if(n)n.c=n.c.replace(/dtls_verify=no.*$/m,'dtls_verify=yes');
+    io.write('endpoint 701: dtls_verify set to yes — the PBX will now reject unverified DTLS fingerprints (DTLS MITM blocked)','g'); checkHarden(io); return; }
+  io.write('usage: pbxctl set 701 dtls_verify yes   |   pbxctl show','d'); };
+function checkHarden(io){ if(A.harden.rsupportd&&A.harden.cred&&A.harden.dtls)io.write('(all three controls applied — run: harden   to verify and collect the capstone)','d'); }
+C.harden=(a,io)=>{ io.write('GhostHour posture check — the chain you exploited:','m');
+  const items=[['office01 support agent (initial access)',A.harden.rsupportd],['leaked cleartext jumphost credential',A.harden.cred],['PBX DTLS fingerprint verification',A.harden.dtls]];
+  items.forEach(([d,on])=>io.write('  ['+(on?'x':' ')+'] '+d,on?'g':'a'));
+  if(!items.every(x=>x[1])){io.write('Read the indicators first (office01:/var/log/rsupport.log, voiceops01:/var/log/auth.log, voiceops01:/etc/asterisk/pjsip_wizard.conf),','d');io.write('then apply the matching control on the right host. harden only reports.','d');return;}
+  io.write('[+] all three controls in place — the office→jumphost→PBX chain is broken.','ok');
+  io.write('[+] capstone: '+b64d(DATA.flags.harden.b64),'a'); };
+
 C.submit=async(a,io)=>{ const f=(a[0]||'').trim(); if(!/^FLAG\{.*\}$/.test(f)){io.write('usage: submit FLAG{...}','d');return;}
-  const h=await sha256(f); const o=OBJ.find(x=>DATA.flags[x.id].sha256===h); if(!o){io.write('✗ not a valid flag.','r');return;}
-  if(S.solved[o.id]){io.write('already recorded: '+o.t,'d');return;} S.solved[o.id]=true; saveState(); renderLadder(); updateChips();
-  io.write('✓ '+o.t+' recorded (practice). '+(OBJ.every(x=>S.solved[x.id])?'all five — now earn the points on the real lab.':''),'ok'); };
+  const h=await sha256(f); const id=Object.keys(DATA.flags).find(k=>DATA.flags[k].sha256===h); if(!id){io.write('✗ not a valid flag.','r');return;}
+  const o=ALL.find(x=>x.id===id)||{id,t:id};
+  if(S.solved[id]){io.write('already recorded: '+o.t,'d');return;} S.solved[id]=true; saveState(); renderLadder(); updateChips();
+  const inTrack=OBJ.some(x=>x.id===id); const trackDone=inTrack&&OBJ.every(x=>S.solved[x.id]);
+  io.write('✓ '+o.t+' recorded (practice).'+(trackDone?' track complete — now earn the points on the real lab.':(inTrack?'':' (valid, but not part of the current track)')),'ok'); };
 
 /* aliases */
-C.ll=(a,io)=>C.ls(['-la'].concat(a),io); C.ncat=null; C.nano=(a,io)=>io.write('(editor not available in the sim — use cat/strings)','d'); C.vi=C.nano;
-C.python3=(a,io)=>io.write('(python repl not available in the sim)','d'); C.curl=(a,io)=>io.write('curl: isolated hub, no upstream network','d'); C.wget=C.curl;
+C.ll=(a,io)=>C.ls(['-la'].concat(a),io); C.ncat=null; C.nano=(a,io)=>io.write('(editor not available in the sim — use cat/strings; admin changes go through systemctl/passwd/pbxctl)','d'); C.vi=C.nano;
+C.python3=(a,io)=>io.write('(python repl not available in the sim)','d'); C.curl=(a,io)=>io.write('curl: isolated lab, no upstream network','d'); C.wget=C.curl;
 
-/* nc (AMI) */
+/* nc (AMI + RemoteSupport agent) */
 C.nc=(a,io)=>{ const f=a.filter(x=>x[0]!=='-'); const host=f[0],port=f[1]; if(!host||!port){io.write('usage: nc <host> <port>','d');return;}
-  if(host==='10.13.37.10'&&port==='5038'){A.mode='ami';A.ami={};setPS1();io.write(DATA.ami.banner,'c');io.write('(raw AMI. speak the protocol: an Action block, then a blank line. "exit" to quit.)','d');return;}
-  if(host==='10.13.37.10'&&port==='5060'){io.write('(SIP is UDP — nc TCP will not help; use nmap/svmap/sipexer)','d');return;}
+  if(/10\.13\.20\.15|office01/.test(host)&&port===String(DATA.breach.rsupport.port)){
+    if(!canReach('10.13.20.15')){io.write('nc: connect to '+host+' '+port+': No route to host','r');return;}
+    if(A.harden.rsupportd){io.write('nc: connect to '+host+' port '+port+' (tcp) failed: Connection refused  (rsupportd is stopped)','r');return;}
+    A.mode='rsupport';A.rsup={};setPS1();io.write(DATA.breach.rsupport.banner,'c');io.write('Type HELP.  Commands: PING <host>, DIAG <host>, QUIT','d');return; }
+  if(/10\.13\.37\.10|target/.test(host)&&port==='5038'){ if(!canReach('10.13.37.10')){io.write('nc: connect to '+host+' '+port+': No route to host — pivot to the voice side first','r');return;} A.mode='ami';A.ami={};setPS1();io.write(DATA.ami.banner,'c');io.write('(raw AMI. speak the protocol: an Action block, then a blank line. "exit" to quit.)','d');return;}
+  if(/10\.13\.37\.10|target/.test(host)&&port==='5060'){io.write('(SIP is UDP — nc TCP will not help; use nmap/svmap/sipexer)','d');return;}
   io.write('nc: connect to '+host+' port '+port+' (tcp) failed: Connection refused','r'); };
 
 /* =================== pipeline executor =================== */
@@ -581,7 +864,7 @@ async function runStage(tokens, stdin, isLast){
   let redir=null, redirApp=false; const args=[]; for(let i=0;i<tokens.length;i++){ if(tokens[i]==='>'||tokens[i]==='>>'){ redirApp=tokens[i]==='>>'; redir=tokens[i+1]; i++; } else args.push(tokens[i]); }
   const name=args.shift(); if(!name) return {buf:stdin||[]};
   const fn=C[name];
-  const capture = !!redir || !isLast;   // only the final stage (with no redirect) writes straight to the terminal
+  const capture = !!redir || !isLast;
   const io = capture?capIO():termIO(); io.stdin = stdin||null;
   if(typeof fn==='function'){ try{ await fn(args,io); }catch(e){ io.write('error: '+e.message,'r'); } }
   else if(fn===null){ io.write(name+': not available in the sim','d'); }
@@ -589,10 +872,10 @@ async function runStage(tokens, stdin, isLast){
   if(redir){ const abs=normPath(redir); const prev=redirApp&&getNode(abs)?getNode(abs).c:''; writeFile(abs,(prev?prev+'\n':'')+io.buf.join('\n')); return {buf:[]}; }
   return {buf: capture?io.buf:null};
 }
-
 async function run(raw){
   const line=raw.replace(/\s+$/,'');
   if(A.mode==='ami'){ amiLine(raw); return; }
+  if(A.mode==='rsupport'){ rsupLine(raw); return; }
   if(!line.trim()){ return; }
   echoCmd(line);
   const toks=tokenize(line.trim());
@@ -602,10 +885,16 @@ async function run(raw){
 }
 
 /* =================== UI =================== */
+const BRIEF={
+  voice:'<p>You are on the voice segment, two boxes on an isolated hub: <b class="g">attacker</b> (.30) and <b class="c">dumper</b> (.20), vs a vulnerable Asterisk PBX at <b class="c">10.13.37.10</b>. Real shell — <b>cd</b>, <b>ls</b>, <b>cat</b>, <b>grep</b>, pipes. Tools live in <b>/opt/ctf</b>. No walkthrough; <b class="g">man &lt;tool&gt;</b> points at real docs.</p>',
+  breach:'<p>Assumed breach: you have a foothold in the <b class="a">corporate segment</b> (10.13.20.0/24) only. The voice side is not routable from here. Pop <b class="a">office01</b> (.15), loot it, pivot to the <b class="m">voiceops01</b> jumphost (dual-homed), then run the voice attack against the PBX at <b class="c">10.13.37.10</b> — and finish with the blue-team capstone. No walkthrough; <b class="g">man &lt;tool&gt;</b> and the logs are your guide.</p>'
+};
+function renderBrief(){ document.getElementById('briefbody').innerHTML=BRIEF[A.track]||BRIEF.voice; document.getElementById('briefTitle').textContent=A.track==='breach'?'Engagement · assumed breach':'Engagement · voice foothold'; }
 function renderLadder(){ const el=document.getElementById('ladder'); el.innerHTML='';
-  OBJ.forEach(o=>{ const d=document.createElement('div'); d.className='obj'+(S.solved[o.id]?' done':'');
+  OBJ.forEach(o=>{ const d=document.createElement('div'); d.className='obj'+(o.blue?' blue':'')+(S.solved[o.id]?' done':'');
     d.innerHTML='<div class="num">'+(S.solved[o.id]?'✓':o.n)+'</div><div class="st-body"><div class="st-title">'+o.t+'</div><div class="st-sub">'+o.s+'</div></div><div class="pts">'+o.p+'</div>'; el.appendChild(d); }); }
-function updateChips(){ document.getElementById('flagChip').textContent=Object.keys(S.solved).length; }
+function updateChips(){ const done=OBJ.filter(o=>S.solved[o.id]).length; document.getElementById('flagChip').textContent=done; document.getElementById('flagTotal').textContent=OBJ.length;
+  document.getElementById('trackChip').textContent=A.track==='breach'?'assumed breach':'voice foothold'; }
 
 let z=10; const HOME={left:'26px',top:'22px'};
 function focusWin(id){ document.querySelectorAll('.window').forEach(w=>w.classList.remove('focused')); const w=document.getElementById('win-'+id); if(w){w.classList.add('focused');w.style.zIndex=++z;} }
@@ -628,16 +917,32 @@ function tick(){document.getElementById('clock').textContent=new Date().toTimeSt
 /* helpers */
 function isBinary(abs){ return abs.endsWith('.pcap')||abs.endsWith('.wav'); }
 
-/* =================== splash / boot =================== */
+/* =================== track selection / boot =================== */
+function applyTrack(track){ if(!DATA)return false; OBJ=LADDERS[track]; initBoxes(track); renderBrief(); renderLadder(); updateChips(); setPS1(); return true; }
+function bootBanner(){
+  out('<span class="m">GhostHourSec // Labs</span> — Asterisk PBX CTF · browser practice range ('+(A.track==='breach'?'assumed-breach track':'voice-foothold track')+')','b');
+  if(A.track==='breach'){
+    out('You start on the <span class="g">attacker</span> box in the corporate segment (10.13.20.30). The voice side is NOT reachable yet.','d');
+    out('Enumerate the office, get onto <span class="a">office01</span>, loot a credential, pivot to the <span class="m">voiceops01</span> jumphost, then attack the PBX — and harden the chain at the end.','d');
+    out('Real shell — <span class="g">ls</span> <span class="g">cat</span> <span class="g">grep</span> pipes. Read <span class="c">~/engagement.txt</span>. <span class="g">help</span> / <span class="g">objectives</span> to orient.','d');
+  } else {
+    out('Two boxes on the hub: attacker@10.13.37.30 (Kali) and dumper@10.13.37.20 (Debian). Target PBX 10.13.37.10.','d');
+    out('This is a real shell — <span class="g">ls</span>, <span class="g">cd</span>, <span class="g">cat</span>, pipes. Read <span class="c">~/engagement.txt</span>, list <span class="c">/opt/ctf/tools</span>, and <span class="g">man &lt;tool&gt;</span> for real docs. <span class="g">help</span> / <span class="g">objectives</span> to orient.','d');
+  }
+  out('',''); }
+
+function showTrackPick(){ document.getElementById('trackpick').style.display='flex'; }
+function openTrack(){ showTrackPick(); }
+function chooseTrack(track){ S.track=track; saveState(); document.getElementById('trackpick').style.display='none';
+  if(!applyTrack(track)){ return; } term.innerHTML=''; bootBanner(); openWin('asterisk'); }
+
 let BOOTED=false;
 const splashVisible=()=>{const sp=document.getElementById('splash');return sp&&sp.style.display!=='none'&&sp.style.opacity!=='0';};
 function bootLab(){ const sp=document.getElementById('splash'); if(sp){sp.style.transition='opacity .45s';sp.style.opacity=0;setTimeout(()=>{sp.style.display='none';},460);}
-  if(!BOOTED){ BOOTED=true; setPS1(); renderLadder(); updateChips();
-    out('<span class="m">GhostHourSec // Labs</span> — Asterisk PBX CTF · browser practice range','b');
-    out('Two boxes on the hub: attacker@10.13.37.30 (Kali) and dumper@10.13.37.20 (Debian). Target PBX 10.13.37.10.','d');
-    out('This is a real shell — <span class="g">ls</span>, <span class="g">cd</span>, <span class="g">cat</span>, pipes. Read <span class="c">~/engagement.txt</span>, list <span class="c">/opt/ctf/tools</span>, and <span class="g">man &lt;tool&gt;</span> for real docs. <span class="g">help</span> / <span class="g">objectives</span> to orient.','d');
-    out('',''); }
-  openWin('asterisk');
+  if(BOOTED){ if(S.track)openWin('asterisk'); else showTrackPick(); return; }
+  BOOTED=true;
+  if(!S.track){ showTrackPick(); return; }
+  if(applyTrack(S.track)){ bootBanner(); openWin('asterisk'); }
 }
 function showSplash(){const sp=document.getElementById('splash');if(sp){sp.style.display='flex';sp.style.opacity=1;}}
 document.getElementById('splash').addEventListener('click',bootLab);

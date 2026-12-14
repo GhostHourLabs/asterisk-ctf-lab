@@ -1,10 +1,15 @@
 {
-  "_comment": "Simulation model for the GhostHourLabs browser lab. Flag plaintext is NOT shipped: each flag is base64-wrapped and only surfaces after you perform the real recovery steps, and submit() verifies a SHA-256. This is PRACTICE data. The scored event runs on the real QEMU lab + CTFd, which is worth more points.",
+  "_comment": "Simulation model for the GhostHourLabs browser lab. Flag plaintext is NOT shipped: each flag is base64-wrapped and only surfaces after you perform the real recovery steps, and submit() verifies a SHA-256. This is PRACTICE data. The scored event runs on the real QEMU lab + CTFd, which is worth more points. Two tracks: 'voice' = direct voice-net foothold (the classic 5 stages); 'breach' = assumed-breach chain (office01 -> voiceops01 -> PBX) plus a blue-team hardening capstone.",
   "net": {
-    "subnet": "10.13.37.0/24",
-    "target":   { "ip": "10.13.37.10", "mac": "52:54:00:13:37:10" },
-    "dumper":   { "ip": "10.13.37.20", "mac": "52:54:00:13:37:20" },
-    "attacker": { "ip": "10.13.37.30", "mac": "52:54:00:13:37:30" }
+    "voice":  { "cidr": "10.13.37.0/24", "note": "voice segment: PBX, dumper, voice-ops jumphost" },
+    "office": { "cidr": "10.13.20.0/24", "note": "corporate segment: workstations, the voice-ops jumphost (office leg)" }
+  },
+  "hosts": {
+    "target":     { "ip": "10.13.37.10", "mac": "52:54:00:13:37:10", "role": "Asterisk PBX (vulnerable)" },
+    "dumper":     { "ip": "10.13.37.20", "mac": "52:54:00:13:37:20", "role": "SRTP/CTI capture box (voice net)" },
+    "attacker":   { "voice_ip": "10.13.37.30", "office_ip": "10.13.20.30", "mac": "52:54:00:13:37:30", "role": "red-team box" },
+    "office01":   { "ip": "10.13.20.15", "mac": "52:54:00:13:20:15", "role": "office workstation (vulnerable support agent)" },
+    "voiceops01": { "office_ip": "10.13.20.9", "voice_ip": "10.13.37.9", "mac_office": "52:54:00:13:20:09", "mac_voice": "52:54:00:13:37:09", "role": "voice-ops jumphost (dual-homed: office + voice)" }
   },
   "sip": {
     "server_banner": "Asterisk PBX 18.9.0(GHOSTHOUR-EDU)",
@@ -22,11 +27,32 @@
   },
   "sip_digest_hash_121": "$sip$*10.13.37.10*121*asterisk*REGISTER*sip%2F10.13.37.10*0a9c2f...*MD5*8c4e2f1a9b3d7e6f5a2c1d0b9e8f7a6c",
   "dtls_cracked_secret": "dtls121",
+  "breach": {
+    "rsupport": {
+      "port": 7070,
+      "banner": "GhostHour RemoteSupport Agent v2.3",
+      "svc_user": "support",
+      "note": "DIAG/PING pass the host argument to a shell un-sanitised (command injection)."
+    },
+    "loot": {
+      "cred_path": "/opt/deploy/provision.sh",
+      "voipadmin_user": "voipadmin",
+      "voipadmin_secret": "Vo1ceOps!2024"
+    },
+    "hardening": {
+      "controls": ["rsupportd", "voipadmin-cred", "dtls-verify"],
+      "note": "Three indicators, three controls: stop the vulnerable agent, rotate the leaked credential, turn on PBX DTLS fingerprint verification."
+    }
+  },
   "flags": {
-    "recon":  { "b64": "RkxBR3tyM2Mwbl9zMXBfdWFfYjRubjNyfQ==", "sha256": "c2274b3be8ec4c675a5d1b616191fd85b51f73655be39ba17fec847e059eab42" },
-    "cti":    { "b64": "RkxBR3tjdGlfNG1pX3VzM3IzdjNudH0=", "sha256": "a11541709fefbe4cee3c59849c04fe104268d032bb6edb7e7d26f2224c0d418c" },
-    "sdes":   { "b64": "RkxBR3tzcnRwX3NkM3NfazN5XzFuX3NkcH0=", "sha256": "b3e1351a6868a7a96f2896ba9031e629f060dc8fbef41087f142c47110e9381e" },
-    "dtls":   { "b64": "RkxBR3tkdGxzX3NydHBfY3I0Y2szZF92aTRfY3IzZHN9", "sha256": "f53142e6f61651d1fc1af9e42ee3c258bef8be4582a0dde9798ad99cacbe0042" },
-    "replay": { "b64": "RkxBR3tyM3BsNHkzZF9zMXBfbTNzczRnM30=", "sha256": "93beaa579519bb4c59751a69905f036e2a949ee364d331dae603b1678af0235a" }
+    "recon":     { "b64": "RkxBR3tyM2Mwbl9zMXBfdWFfYjRubjNyfQ==", "sha256": "c2274b3be8ec4c675a5d1b616191fd85b51f73655be39ba17fec847e059eab42" },
+    "cti":       { "b64": "RkxBR3tjdGlfNG1pX3VzM3IzdjNudH0=", "sha256": "a11541709fefbe4cee3c59849c04fe104268d032bb6edb7e7d26f2224c0d418c" },
+    "sdes":      { "b64": "RkxBR3tzcnRwX3NkM3NfazN5XzFuX3NkcH0=", "sha256": "b3e1351a6868a7a96f2896ba9031e629f060dc8fbef41087f142c47110e9381e" },
+    "dtls":      { "b64": "RkxBR3tkdGxzX3NydHBfY3I0Y2szZF92aTRfY3IzZHN9", "sha256": "f53142e6f61651d1fc1af9e42ee3c258bef8be4582a0dde9798ad99cacbe0042" },
+    "replay":    { "b64": "RkxBR3tyM3BsNHkzZF9zMXBfbTNzczRnM30=", "sha256": "93beaa579519bb4c59751a69905f036e2a949ee364d331dae603b1678af0235a" },
+    "foothold":  { "b64": "RkxBR3swZmZpY2VfcnN1cHAwcnRfZDE0Z19yY2V9", "sha256": "a3a0c526fdefd3c262facbcdebf27ffdb8410e4016e55f0cb630b41ba52f6e20" },
+    "discovery": { "b64": "RkxBR3tjbDM0cnQzeHRfY3IzZHNfMW5fZDNwbDB5fQ==", "sha256": "9992bc49543912bda6c39b37d9d6ce49a75cddc2e48da85e22911c4f6fcad1e1" },
+    "lateral":   { "b64": "RkxBR3tqdW1wM2RfdDBfdjAxYzMwcHMwMX0=", "sha256": "26c02145ae367e967b90dd09e5098c022b7e0b2b1e77dd2be23eeb070a3d816c" },
+    "harden":    { "b64": "RkxBR3tjaDQxbl9icjBrM25faDRyZDNuM2R9", "sha256": "3a2f360f19119ecfeae6e54d685085574d951c571f6bd37045d4b20df810fc65" }
   }
 }
