@@ -60,15 +60,19 @@ footer b{color:var(--mag)}
 <section class="hero">
   <div class="panel"><div class="term" id="term"></div></div>
   <div class="panel">
-    <div class="topo"><b>ENGAGEMENT</b>
+    <div class="topo"><b>ENGAGEMENT · TWO TRACKS</b>
 
-Two boxes on an isolated hub — attacker (.30) and
-dumper (.20) — vs a vulnerable Asterisk PBX at
-10.13.37.10 (Asterisk PBX 18.9.0, GHOSTHOUR-EDU).
+<b>Voice foothold</b> — you start on the voice hub next
+to the PBX (attacker .30, dumper .20) and go straight
+for the VoIP tradecraft. The classic five stages.
 
-Recon the SIP service, decrypt the SDES call,
-crack the DTLS-SRTP call, own the AMI, replay a
-signed MESSAGE — and submit each flag you find.
+<b>Assumed breach</b> — you start in the corporate net
+(10.13.20.0/24) only. Pop office01, loot a credential,
+pivot to the voiceops01 jumphost, then run the voice
+attack — and harden the chain as the blue team.
+
+Recon SIP, decrypt the SDES call, crack the DTLS-SRTP
+call, own the AMI, replay a signed MESSAGE.
 
 Extensions: 120/121 (auth) · 700 (SDES) · 701 (DTLS)
 Flags: <b>FLAG{...}</b> scored lab · <b>GHL{...}</b> practice</div>
@@ -79,8 +83,31 @@ Flags: <b>FLAG{...}</b> scored lab · <b>GHL{...}</b> practice</div>
   </div>
 </section>
 
-<h2>The five stages</h2>
-<p class="lead">Practice flags live in the browser range. The scored run is the real QEMU lab with CTFd — worth more points, and it does not forgive.</p>
+<h2>Assumed-breach chain</h2>
+<p class="lead">The realistic way in. You only hold the corporate segment — everything below happens before you can even see the PBX. Pick this track in the browser range; the scored QEMU lab runs it too.</p>
+<div class="grid">
+  <div class="card">
+    <div><span class="tag">Breach 1 · Initial access</span><span class="pts">30 p</span></div>
+    <h3>Pop office01</h3>
+    <p>A workstation on 10.13.20.0/24 runs a "RemoteSupport" agent on tcp/7070. Its PING/DIAG host field is handed to a shell unsanitised — classic command injection (CWE-78). Turn it into an interactive shell.</p>
+    <code>nc 10.13.20.15 7070 · OS command injection</code>
+  </div>
+  <div class="card">
+    <div><span class="tag">Breach 2 · Discovery</span><span class="pts">20 p</span></div>
+    <h3>Loot the box</h3>
+    <p>Enumerate office01 as the service account. An internal provisioning script hardcodes the voice-ops jumphost password in cleartext — the kind of secret that should never sit on a workstation.</p>
+    <code>cat /opt/deploy/provision.sh · cleartext creds</code>
+  </div>
+  <div class="card">
+    <div><span class="tag">Breach 3 · Lateral</span><span class="pts">30 p</span></div>
+    <h3>Pivot to voiceops01</h3>
+    <p>Reuse the looted password to SSH to the dual-homed voice-ops jumphost (office 10.13.20.9 / voice 10.13.37.9). From there — and only from there — the PBX and the capture box are reachable.</p>
+    <code>sshpass -p … ssh voipadmin@10.13.20.9</code>
+  </div>
+</div>
+
+<h2>The five voice stages</h2>
+<p class="lead">Shared by both tracks. In assumed breach you run them from the jumphost. Practice flags live in the browser range; the scored run is the real QEMU lab with CTFd — worth more points, and it does not forgive.</p>
 <div class="grid">
   <div class="card">
     <div><span class="tag">Stage 1 · Recon</span><span class="pts">10 p</span></div>
@@ -111,6 +138,12 @@ Flags: <b>FLAG{...}</b> scored lab · <b>GHL{...}</b> practice</div>
     <h3>SIP replay</h3>
     <p>The PBX signs its SIP MESSAGEs with a shared key — but the digest covers only part of the message. Capture a signed MESSAGE, work out what the signature does not cover, and forge one the PBX will accept.</p>
     <code>HMAC covers From|To|nonce — swap the body to UNLOCK</code>
+  </div>
+  <div class="card">
+    <div><span class="tag">Blue · Break the chain</span><span class="pts">40 p</span></div>
+    <h3>Harden it (assumed breach)</h3>
+    <p>Now defend. The attack left three indicators — in the support agent log, the jumphost auth log, and the PBX config. Read them, then apply the matching control on the right host: stop the vulnerable agent, rotate the leaked credential, and turn on DTLS fingerprint verification. Then watch the chain stop working.</p>
+    <code>systemctl · passwd · pbxctl set 701 dtls_verify yes</code>
   </div>
   <div class="card">
     <div><span class="tag">Scored run</span><span class="pts">CTFd</span></div>
