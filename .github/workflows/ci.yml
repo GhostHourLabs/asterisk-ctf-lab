@@ -1,0 +1,42 @@
+# Static CI gate — runs on every push / PR. No QEMU/KVM here, so this covers the
+# no-VM layers of the end-to-end suite (build, config, network-contract,
+# attack-path map, reset logic, and the browser practice range headless smoke).
+# The boot-level layers (provision/network-live/attack-live/hardening/pivot) need
+# a KVM host and are run manually / on a self-hosted runner — see docs/TESTING.md.
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [voice-foothold, fullchain]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install validators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml shellcheck cloud-init genisoimage
+          python3 -c "import yaml; print('pyyaml ok')"
+
+      - name: Node + Playwright (for the browser range smoke)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Playwright chromium
+        run: npm i -D playwright >/dev/null 2>&1 && npx playwright install --with-deps chromium
+
+      - name: lab.sh validate (whole tree, profile-aware)
+        run: LAB_PROFILE=${{ matrix.profile }} ./lab.sh validate
+
+      - name: CTFd static validation
+        run: ./ctfd/validate.sh
+
+      - name: End-to-end suite (static layers)
+        run: ./tests/e2e/run-tests.sh --profile ${{ matrix.profile }}

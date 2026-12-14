@@ -3,6 +3,29 @@
 Three layers, cheapest first. "Verify the work and correct where needed" is
 built into each layer, including the local models.
 
+## One command: the end-to-end suite
+
+Everything below is wrapped by a single profile-aware runner that works both as
+an **automated gate** and as a **manual runbook**:
+
+```bash
+./tests/e2e/run-tests.sh                       # static gate (no VM) — what CI runs
+./tests/e2e/run-tests.sh --vm                  # add the boot-level layers (needs KVM)
+./tests/e2e/run-tests.sh --profile fullchain --vm
+```
+
+It runs eight modules covering the full test plan — **build, provisioning,
+network/segmentation, end-to-end attack path, hardening/negative, reset, the
+fullchain pivot, and the browser practice range**. Boot-level checks print the
+exact commands + the evidence each must produce when run without `--vm`, so the
+suite doubles as the manual procedure. Modules for parts not in the checkout
+(e.g. the fullchain VMs before PR #5 merges) **skip cleanly**. Full details,
+resource requirements, and timing: [`../tests/e2e/README.md`](../tests/e2e/README.md).
+The master results matrix and how to read it: [`VALIDATION.md`](VALIDATION.md).
+
+The three layers below are what that suite automates — kept here as the
+conceptual model.
+
 ## 1. Static validation — no VM, no root, no QEMU
 ```bash
 ./lab.sh validate      # == common/validate.sh
@@ -50,5 +73,9 @@ Model output is a hint, never ground truth. The tools enforce this:
 These tests that boot VMs require a Linux host with QEMU (KVM strongly
 preferred). They were authored and **statically** validated in a container that
 has no QEMU/KVM, so the boot-level layers (2 and 3) have **not yet been executed
-here** — run them on a QEMU host, or ask and they can be driven on a linked
-machine. Static validation (layer 1) has been run and passes.
+here** — run them on a QEMU host with `./tests/e2e/run-tests.sh --vm`, or ask and
+they can be driven on a linked machine.
+
+Layer 1 (static) **and** the browser practice-range headless smoke
+(`tests/e2e/08-practice-site.sh`, which needs no QEMU) have been run here and
+pass for both the `voice-foothold` and `fullchain` profiles.

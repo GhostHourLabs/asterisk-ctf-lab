@@ -16,3 +16,12 @@ images/
 run/
 *.qcow2
 *-seed.iso
+
+# e2e browser smoke (Playwright) local installs
+node_modules/
+package-lock.json
+package.json
+
+# Python bytecode (py_compile during validation)
+__pycache__/
+*.pyc
