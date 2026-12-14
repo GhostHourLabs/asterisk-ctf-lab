@@ -30,6 +30,36 @@ MAC_ATTACKER="52:54:00:13:37:30"
 # This group is link-local only; it never leaves the host.
 LAB_MCAST="230.13.37.1:13370"
 
+# --------------------------------------------------------------------------
+# OFFICE segment  (fullchain profile only — see docs/SCENARIOS.md)
+# --------------------------------------------------------------------------
+# A SECOND, independent hub models the corporate office LAN. It is a different
+# mcast group from the voice segment, so the two are isolated at layer 2: an
+# office host cannot touch the voice VLAN except through voiceops01, which is
+# the only machine homed on both hubs. This is what makes the "assumed breach"
+# pivot chain (office01 -> voiceops01 -> PBX) real rather than click-through.
+OFFICE_NET_CIDR="10.13.20.0/24"
+OFFICE_NET_PREFIX="10.13.20"
+OFFICE_MCAST="230.13.20.1:13200"
+
+# Office-segment static addresses / MACs.
+IP_OFFICE01="10.13.20.50"           # compromised office workstation
+IP_VOICEOPS_OFFICE="10.13.20.40"    # voiceops01, office-side NIC (the bastion)
+IP_ATTACKER_OFFICE="10.13.20.30"    # red-team drop point (fullchain only)
+MAC_OFFICE01="52:54:00:13:20:50"
+MAC_VOICEOPS_OFFICE="52:54:00:13:20:40"
+MAC_ATTACKER_OFFICE="52:54:00:13:20:30"
+
+# voiceops01 voice-side NIC: the bridge onto the existing voice VLAN.
+IP_VOICEOPS_VOICE="10.13.37.40"
+MAC_VOICEOPS_VOICE="52:54:00:13:37:40"
+
+# Profile selects which VMs make up the lab and (for the attacker) which
+# segment it starts on. voice-foothold = the original 3-VM direct-access lab
+# (unchanged). fullchain = adds office01 + voiceops01 and moves the attacker
+# onto the office LAN so the voice VLAN must be reached by pivoting.
+LAB_PROFILE="${LAB_PROFILE:-voice-foothold}"
+
 # Base guest image (Debian 12 "bookworm" generic cloud, amd64).
 BASE_IMAGE_URL="https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2"
 BASE_IMAGE_SHA_URL="https://cloud.debian.org/images/cloud/bookworm/latest/SHA512SUMS"
@@ -89,22 +119,108 @@ accel_args() {
 # seed's network-config can match it and enable DHCP on it.
 wan_mac() { echo "$1" | sed 's/^\(..:..:..\):..:/\1:ee:/'; }
 
+# One hub NIC fragment: hub_nic <netdev-id> <mac> <mcast-group>
+hub_nic() { printf -- '-device virtio-net-pci,netdev=%s,mac=%s -netdev socket,id=%s,mcast=%s' "$1" "$2" "$1" "$3"; }
+# The provision-only NAT NIC (internet for apt/cloud-init): wan_nic <wan-mac>
+wan_nic() { printf -- '-device virtio-net-pci,netdev=wan,mac=%s -netdev user,id=wan' "$1"; }
+
+# Legacy single-voice-hub helper (kept for any direct callers). The orchestrator
+# and launchers use net_spec below, which is VM-aware.
 net_args() {
-  local mac="$1" mode="$2"
-  local hub="-device virtio-net-pci,netdev=lab,mac=${mac} \
-            -netdev socket,id=lab,mcast=${LAB_MCAST}"
+  local mac="$1" mode="$2" out; out="$(hub_nic lab "$mac" "$LAB_MCAST")"
   case "$mode" in
-    lab)       echo "$hub" ;;
-    provision) echo "$hub -device virtio-net-pci,netdev=wan,mac=$(wan_mac "$mac") -netdev user,id=wan" ;;
+    lab)       echo "$out" ;;
+    provision) echo "$out $(wan_nic "$(wan_mac "$mac")")" ;;
     *)         die "unknown net mode: $mode (use 'lab' or 'provision')" ;;
   esac
+}
+
+# VM-aware NIC set. Keeps target/dumper/attacker(voice-foothold) byte-identical
+# to the original single-hub layout; adds the office hub for the fullchain VMs.
+# The guest interface name is fixed by the seed's network-config (set-name), so
+# the attacker's primary NIC is always "lab0" regardless of which hub it is on.
+# Usage: net_spec <vm-name> <mode>
+net_spec() {
+  local name="$1" mode="$2" spec="" pmac=""
+  case "$name" in
+    target|dumper)
+      spec="$(hub_nic lab "$(vm_mac "$name")" "$LAB_MCAST")"; pmac="$(vm_mac "$name")" ;;
+    attacker)
+      if [ "$LAB_PROFILE" = fullchain ]; then
+        spec="$(hub_nic lab "$MAC_ATTACKER_OFFICE" "$OFFICE_MCAST")"; pmac="$MAC_ATTACKER_OFFICE"
+      else
+        spec="$(hub_nic lab "$MAC_ATTACKER" "$LAB_MCAST")"; pmac="$MAC_ATTACKER"
+      fi ;;
+    office01)
+      spec="$(hub_nic lab "$MAC_OFFICE01" "$OFFICE_MCAST")"; pmac="$MAC_OFFICE01" ;;
+    voiceops01)
+      # Dual-homed bastion: office NIC (office0) + voice NIC (voice0).
+      spec="$(hub_nic office "$MAC_VOICEOPS_OFFICE" "$OFFICE_MCAST") $(hub_nic voice "$MAC_VOICEOPS_VOICE" "$LAB_MCAST")"
+      pmac="$MAC_VOICEOPS_OFFICE" ;;
+    *) die "unknown vm: $name" ;;
+  esac
+  [ "$mode" = provision ] && spec="$spec $(wan_nic "$(wan_mac "$pmac")")"
+  case "$mode" in lab|provision) : ;; *) die "unknown net mode: $mode (use 'lab' or 'provision')" ;; esac
+  echo "$spec"
+}
+
+# network-config (cloud-init NoCloud, v2) for a VM. One `ethernets:` block per
+# NIC, matched by MAC. Fixed interface names so in-guest scripts are stable.
+# Usage: net_config <vm-name>   -> prints YAML to stdout
+net_config() {
+  local name="$1"
+  echo "version: 2"
+  echo "ethernets:"
+  _eth() {  # _eth <ifname> <mac> <cidr-or-empty-for-dhcp>
+    printf '  %s:\n    match:\n      macaddress: "%s"\n    set-name: %s\n' "$1" "$2" "$1"
+    if [ -n "${3:-}" ]; then printf '    addresses: [ "%s" ]\n' "$3"
+    else printf '    dhcp4: true\n    optional: true\n'; fi
+  }
+  case "$name" in
+    target)     _eth lab0    "$MAC_TARGET"          "$IP_TARGET/24" ;;
+    dumper)     _eth lab0    "$MAC_DUMPER"          "$IP_DUMPER/24" ;;
+    attacker)
+      if [ "$LAB_PROFILE" = fullchain ]; then _eth lab0 "$MAC_ATTACKER_OFFICE" "$IP_ATTACKER_OFFICE/24"
+      else                                    _eth lab0 "$MAC_ATTACKER"        "$IP_ATTACKER/24"; fi ;;
+    office01)   _eth office0 "$MAC_OFFICE01"        "$IP_OFFICE01/24" ;;
+    voiceops01)
+      _eth office0 "$MAC_VOICEOPS_OFFICE" "$IP_VOICEOPS_OFFICE/24"
+      _eth voice0  "$MAC_VOICEOPS_VOICE"  "$IP_VOICEOPS_VOICE/24" ;;
+    *) die "unknown vm: $name" ;;
+  esac
+  # provision-mode WAN NIC (matched by the derived wan MAC); harmless in lab
+  # mode because it is optional and simply absent there.
+  local pmac
+  case "$name" in
+    office01)   pmac="$MAC_OFFICE01" ;;
+    voiceops01) pmac="$MAC_VOICEOPS_OFFICE" ;;
+    attacker)   [ "$LAB_PROFILE" = fullchain ] && pmac="$MAC_ATTACKER_OFFICE" || pmac="$MAC_ATTACKER" ;;
+    *)          pmac="$(vm_mac "$name")" ;;
+  esac
+  _eth wan0 "$(wan_mac "$pmac")" ""
 }
 
 ensure_dirs() { mkdir -p "$IMG_DIR" "$RUN_DIR"; }
 
 # Per-VM identity lookups (used by the orchestrator).
-vm_ip()  { case "$1" in target) echo "$IP_TARGET";; dumper) echo "$IP_DUMPER";; attacker) echo "$IP_ATTACKER";; *) die "unknown vm: $1";; esac; }
-vm_mac() { case "$1" in target) echo "$MAC_TARGET";; dumper) echo "$MAC_DUMPER";; attacker) echo "$MAC_ATTACKER";; *) die "unknown vm: $1";; esac; }
+vm_ip()  {
+  case "$1" in
+    target) echo "$IP_TARGET";; dumper) echo "$IP_DUMPER";;
+    attacker) [ "$LAB_PROFILE" = fullchain ] && echo "$IP_ATTACKER_OFFICE" || echo "$IP_ATTACKER";;
+    office01) echo "$IP_OFFICE01";;
+    voiceops01) echo "$IP_VOICEOPS_VOICE";;   # primary identity = voice VLAN side
+    *) die "unknown vm: $1";;
+  esac
+}
+vm_mac() {
+  case "$1" in
+    target) echo "$MAC_TARGET";; dumper) echo "$MAC_DUMPER";;
+    attacker) [ "$LAB_PROFILE" = fullchain ] && echo "$MAC_ATTACKER_OFFICE" || echo "$MAC_ATTACKER";;
+    office01) echo "$MAC_OFFICE01";;
+    voiceops01) echo "$MAC_VOICEOPS_VOICE";;
+    *) die "unknown vm: $1";;
+  esac
+}
 
 # Create a persistent qcow2 overlay backed by the read-only base image.
 # Usage: make_overlay <name>  -> prints the overlay path
@@ -127,22 +243,11 @@ make_seed() {
   local seed="$IMG_DIR/$name-seed.iso"
   local tmp; tmp="$(mktemp -d)"
 
-  # network-config v2: static address on the lab nic, no gateway in lab mode.
-  cat >"$tmp/network-config" <<EOF
-version: 2
-ethernets:
-  lab:
-    match:
-      macaddress: "$mac"
-    set-name: lab0
-    addresses: [ "$ip/24" ]
-  wan:
-    match:
-      macaddress: "$(wan_mac "$mac")"
-    set-name: wan0
-    dhcp4: true
-    optional: true
-EOF
+  # network-config v2: per-NIC static addresses (no gateway in lab mode), built
+  # VM-aware so the dual-homed voiceops01 and the office-segment hosts get the
+  # right interfaces. $ip/$mac are retained in the signature for compatibility
+  # but the authoritative values come from net_config (keyed on the VM name).
+  net_config "$name" >"$tmp/network-config"
 
   cat >"$tmp/meta-data" <<EOF
 instance-id: $name
@@ -176,7 +281,7 @@ launch() {
     -m "$VM_RAM_MB" -smp "$VM_CPUS" \
     -drive file="$overlay",if=virtio,format=qcow2 \
     -drive file="$seed",if=virtio,format=raw,readonly=on \
-    $(net_args "$mac" "$mode") \
+    $(net_spec "$name" "$mode") \
     -nographic \
     -name "$name" \
     "$@"
@@ -197,7 +302,7 @@ launch_bg() {
     -m "$VM_RAM_MB" -smp "$VM_CPUS" \
     -drive file="$overlay",if=virtio,format=qcow2 \
     -drive file="$seed",if=virtio,format=raw,readonly=on \
-    $(net_args "$mac" "$mode") \
+    $(net_spec "$name" "$mode") \
     -display none -serial "file:$slog" \
     -monitor "unix:$mon,server,nowait" \
     -pidfile "$pid" -daemonize \

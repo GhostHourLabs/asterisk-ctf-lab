@@ -30,6 +30,37 @@ has **no route to the host or the internet** during a `lab` run — the sandbox.
 
 Change these in `common/lib.sh` (one place) if you re-address the lab.
 
+## Fullchain profile (optional second segment)
+
+The default lab above is the `voice-foothold` profile and is unchanged. The
+optional `fullchain` profile (`LAB_PROFILE=fullchain`) adds an **office LAN** and
+two VMs for the assumed-breach pivot chain (see [`SCENARIOS.md`](SCENARIOS.md),
+[`THREAT_MODEL.md`](THREAT_MODEL.md)). A second, independent hub
+(`mcast=230.13.20.1:13200`, `10.13.20.0/24`) models the office network; it is
+isolated at L2 from the voice VLAN. `voiceops01` is the only dual-homed host and
+acts as the bastion / policy boundary (it does **not** route).
+
+```
+   OFFICE LAN 10.13.20.0/24 (hub 230.13.20.1:13200)   VOICE VLAN 10.13.37.0/24 (hub 230.13.37.1:13370)
+   ┌─────────────────────────────┐                    ┌──────────────────────────────────┐
+   │ attacker   .30 (fullchain)  │                    │ target .10 · dumper .20            │
+   │ office01   .50              │                    │                                    │
+   │ voiceops01 office0 .40 ─────┼──── bastion ───────┼──── voiceops01 voice0 .40          │
+   └─────────────────────────────┘ FORWARD=drop       └──────────────────────────────────┘
+```
+
+| VM         | Hostname   | Office IP / MAC                       | Voice IP / MAC                        |
+|------------|------------|---------------------------------------|---------------------------------------|
+| office01   | office01   | 10.13.20.50 / 52:54:00:13:20:50       | —                                     |
+| voiceops01 | voiceops01 | 10.13.20.40 / 52:54:00:13:20:40       | 10.13.37.40 / 52:54:00:13:37:40       |
+| attacker¹  | attacker   | 10.13.20.30 / 52:54:00:13:20:30       | (voice-foothold: 10.13.37.30)         |
+
+¹ In `fullchain` the attacker box starts on the **office** LAN (its primary NIC
+`lab0` is simply attached to the office hub); in `voice-foothold` it is on the
+voice VLAN exactly as before. One profile switch, no change to its tooling.
+
+All of this is defined once in `common/lib.sh`.
+
 ## Two boot modes
 
 - **provision** — adds a user-mode NAT nic so cloud-init can `apt install` and

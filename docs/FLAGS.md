@@ -16,6 +16,23 @@ actions that earn them.
 | 6 | Extract the message | either | `extract-media.sh`; `transcribe.sh` (local STT) | RTP → WAV; the flag is spoken in the audio (transcribe offline, verify by ear). |
 | 7 | Replay the message | attacker | `rtp-replay.py` | Resend captured SRTP verbatim, or inject fresh RTP, at the target. |
 
+## Assumed-breach pre-stages (`fullchain` profile only)
+
+Before the voice stages above, the `fullchain` track makes the player *earn*
+voice-VLAN access through the office LAN. Two extra flags gate the pivot; the
+voice stages (1–7) are then reached through the bastion, unchanged. See
+[`SCENARIOS.md`](SCENARIOS.md) and [`THREAT_MODEL.md`](THREAT_MODEL.md).
+
+| # | Stage | Box | Primary skills | What the student does |
+|---|-------|-----|----------------|-----------------------|
+| 0a | Office foothold → credential access | office01 | path-traversal / LFI, service enumeration | From the `analyst` shell, abuse the helpdesk asset-log service's file-read flaw to read `helpdesk`-owned deploy secrets. Flag: `FLAG{0ff1ce_h3lpd3sk_lfi}`. |
+| 0b | Pivot to the voice bastion | voiceops01 | key reuse, lateral movement, bastion abuse | Use the stolen deploy key against the bastion's broad SSH ACL; land a shell on the only dual-homed host. Flag: `FLAG{p1v0t_t0_v01ce0ps_jump}`. |
+| 0c | Reach the voice VLAN | voiceops01 | pivoting / tunnelling | From the bastion, carry tooling onto the voice VLAN (SSH tunnel / SOCKS). The office LAN alone cannot route here. Converges into stage 1. |
+
+> Planting is VM-side only (the two flags live on `office01`/`voiceops01`). Wire
+> them into `ctfd/setup/challenges.yaml` if the fullchain track is scored; rotate
+> per cohort with `gen_flags.py` like the voice flags.
+
 **Scoring:** 5a and 5b reach the same decrypted media two ways, so run them as
 separate flags. 5b (real active MITM) is the harder path and carries **higher
 points** than 5a (SDES key sitting in cleartext signaling). Per GhostHourSec, **every

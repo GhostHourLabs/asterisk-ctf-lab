@@ -16,17 +16,32 @@
 #   all                  deps -> fetch -> validate -> provision -> verify -> up
 #                        (turnkey: ends with every VM running in lab mode)
 #
-# VMs are auto-discovered: any of {target,dumper,attacker} that has a
-# cloud-init-user-data.yaml here. Default order: target dumper attacker.
+# PROFILES (which VMs make up the lab):
+#   voice-foothold  (default)  target dumper attacker   — direct-access voice lab
+#   fullchain                  + office01 voiceops01     — assumed-breach pivot
+#                                                          chain (office -> bastion
+#                                                          -> PBX). See docs/SCENARIOS.md.
+# Select with:  LAB_PROFILE=fullchain ./lab.sh all      or   ./lab.sh --profile fullchain all
+#
+# VMs are auto-discovered: any VM in the active profile that has a
+# cloud-init-user-data.yaml here.
 # =============================================================================
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+
+# Parse an optional leading profile selector before the command, so it is set
+# before common/lib.sh (which reads LAB_PROFILE) is sourced.
+case "${1:-}" in
+  --profile|-p) export LAB_PROFILE="${2:?--profile needs a value}"; shift 2 ;;
+esac
 . "$ROOT/common/lib.sh"
 
-DEFAULT_ORDER="target dumper attacker"
+VOICE_ORDER="target dumper attacker"
+FULLCHAIN_ORDER="target dumper attacker office01 voiceops01"
+profile_order() { case "$LAB_PROFILE" in fullchain) echo "$FULLCHAIN_ORDER";; *) echo "$VOICE_ORDER";; esac; }
 
-discover() {   # prints present VMs in canonical order
-  local v; for v in $DEFAULT_ORDER; do
+discover() {   # prints present VMs of the active profile, in canonical order
+  local v; for v in $(profile_order); do
     [ -f "$ROOT/$v/cloud-init-user-data.yaml" ] && echo "$v"
   done
 }
@@ -106,11 +121,12 @@ cmd_verify() { local vm rc=0; for vm in $(discover); do _report "$vm" || rc=1; d
 
 cmd_clean() {
   local vm; for vm in $(discover); do vm_running "$vm" && vm_stop "$vm"; done
-  rm -f "$IMG_DIR"/{target,dumper,attacker}.qcow2 "$IMG_DIR"/*-seed.iso "$RUN_DIR"/* 2>/dev/null || true
+  rm -f "$IMG_DIR"/{target,dumper,attacker,office01,voiceops01}.qcow2 "$IMG_DIR"/*-seed.iso "$RUN_DIR"/* 2>/dev/null || true
   log "removed overlays, seeds, run state (base image kept in $IMG_DIR)"
 }
 
 cmd_all() {
+  log "profile: $LAB_PROFILE  (VMs: $(discover | tr '\n' ' '))"
   cmd_deps; cmd_fetch; cmd_validate
   cmd_provision || warn "provisioning reported problems (see self-tests above)"
   cmd_verify    || warn "verify reported problems (see above)"
@@ -124,7 +140,7 @@ main() {
     deps) cmd_deps;; fetch) cmd_fetch;; validate) cmd_validate;;
     provision) cmd_provision "$@";; up) cmd_up "$@";; down) cmd_down "$@";;
     status) cmd_status;; verify) cmd_verify;; clean) cmd_clean;; all) cmd_all;;
-    ""|-h|--help|help) sed -n '2,32p' "$0";;
+    ""|-h|--help|help) sed -n '2,28p' "$0";;
     *) die "unknown command: $c (try: $0 help)";;
   esac
 }
