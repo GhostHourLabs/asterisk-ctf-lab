@@ -16,10 +16,33 @@ target/    cloud-init + run-target.sh  (vulnerable Asterisk; FLAGS.md answer key
 dumper/    cloud-init + run-dumper.sh  (capture, sip-summary, extract, victim caller)
 attacker/  cloud-init + run-attacker.sh (sip-enum, srtp-crack, mitm/, rtp-replay,
            local models: transcribe.sh / analyst.sh)
+office01/  cloud-init + run-office01.sh   (fullchain: compromised office workstation,
+           vulnerable helpdesk LFI, planted pivot creds)
+voiceops01/cloud-init + run-voiceops01.sh (fullchain: dual-homed voice-ops bastion,
+           nftables segmentation; vulnerable + hardened profiles)
 ctfd/      scoring & hint platform (Docker Compose): point-costing hints,
            decaying scores, flag rotation, anti-hint-farming, local-model helper
-docs/      TOPOLOGY, FLAGS, RUNBOOK, TESTING, HINTS
+docs/      TOPOLOGY, FLAGS, RUNBOOK, TESTING, HINTS,
+           THREAT_MODEL, SCENARIOS, DEFENDER, VALIDATION (fullchain)
 ```
+
+## Two scenarios (profiles)
+The lab ships two tracks over the same PBX — pick one with `LAB_PROFILE`:
+
+- **`voice-foothold`** (default) — the original 3-VM lab: the attacker box is
+  already on the voice VLAN and goes straight at the PBX. **Unchanged.**
+- **`fullchain`** — adds `office01` + `voiceops01` for a realistic *assumed
+  breach* kill-chain: a phished foothold on an office workstation → helpdesk LFI
+  for credential access → pivot through a voice-ops bastion → reach the voice
+  VLAN → the same voice stages. One wall (office LAN ↔ voice VLAN) enforced by
+  the bastion's firewall, with vulnerable and hardened variants.
+
+```bash
+./lab.sh all                         # voice-foothold (default), 3 VMs
+LAB_PROFILE=fullchain ./lab.sh all   # fullchain, 5 VMs  (or: ./lab.sh --profile fullchain all)
+```
+See `docs/SCENARIOS.md`, `docs/THREAT_MODEL.md`, `docs/DEFENDER.md`,
+`docs/VALIDATION.md`. The default profile is unaffected by any of this.
 
 ## Scoreboard
 The VMs are the lab; `ctfd/` is the scoreboard students submit to. It runs on

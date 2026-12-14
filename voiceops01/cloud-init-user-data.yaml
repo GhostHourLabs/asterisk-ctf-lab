@@ -1,0 +1,184 @@
+#cloud-config
+# =============================================================================
+# voiceops01 — voice-operations bastion / jumphost (fullchain profile only).
+#
+# This is the ONLY machine homed on both segments:
+#   office0 -> 10.13.20.40  (corporate office LAN, where office01 lives)
+#   voice0  -> 10.13.37.40  (the phone VLAN: PBX .10, dumper .20)
+# It is therefore the pivot and the policy boundary — i.e. the "router/firewall"
+# between the two nets (docs/THREAT_MODEL.md, docs/DEFENDER.md). It does NOT
+# route: FORWARD is dropped, so an office host cannot transit to the voice VLAN.
+# The only way across is to land a shell here (via the stolen deploy key) and
+# pivot/tunnel from the box itself — exactly how a bastion is abused in reality.
+#
+# Two profiles ship as scripts (default = vulnerable):
+#   /opt/ctf/voiceops-firewall.sh  — vulnerable: SSH open to the whole office
+#                                    LAN (the intentionally broad ACL).
+#   /opt/ctf/voiceops-harden.sh    — hardened: SSH restricted to a mgmt host,
+#                                    office01 can no longer reach the bastion.
+#
+# Addressing/interfaces come from common/lib.sh via make_seed. Thin by design:
+# no attack toolkit here — the red team tunnels its own tools through it.
+# AUTHORIZED TRAINING LAB ONLY.
+# =============================================================================
+hostname: voiceops01
+manage_etc_hosts: true
+
+users:
+  - name: ctf
+    gecos: CTF operator
+    groups: [sudo]
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: false
+    plain_text_passwd: ctf      # lab-only console credential (ctf / ctf)
+    shell: /bin/bash
+  # Deploy service account reached by the key stolen from office01. Interactive
+  # shell on purpose: landing here IS the pivot. No password login (key only).
+  - name: svcdeploy
+    gecos: Voice deploy service
+    lock_passwd: true
+    shell: /bin/bash
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII+K53X1Iq/s5e4b1qVq8FOsmUnxmvE418UmKrhbK/mM svcdeploy@office01-lab-only
+chpasswd:
+  expire: false
+# Key-only for svcdeploy; ctf keeps console password for operators.
+ssh_pwauth: true
+
+package_update: true
+packages:
+  - nftables
+  - openssh-server
+  - socat
+  - python3
+  - netcat-openbsd
+  - iproute2
+
+write_files:
+  # ----- pivot proof + orientation for whoever lands here ---------------
+  - path: /home/svcdeploy/BASTION-README.txt
+    permissions: '0644'
+    owner: 'svcdeploy:svcdeploy'
+    content: |
+      voiceops01 — voice-operations bastion.
+      FLAG{p1v0t_t0_v01ce0ps_jump}
+
+      You are now on the phone VLAN side (interface voice0, 10.13.37.0/24).
+      From the office LAN this VLAN was unreachable; from here it is not.
+      The PBX and the capture host sit on this segment. Your own tooling is
+      back on the office box — bastions are made for carrying it across.
+  # ----- vulnerable firewall profile (default) --------------------------
+  - path: /opt/ctf/voiceops-firewall.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # VULNERABLE bastion policy (the lab's default playable state).
+      #   * SSH (tcp/22) accepted from the ENTIRE office LAN — the intentionally
+      #     broad management ACL that lets office01's stolen key reach it.
+      #   * FORWARD dropped: no transparent office<->voice routing. Crossing the
+      #     boundary requires a shell here (then an SSH tunnel / SOCKS proxy).
+      #   * OUTPUT open: once you are on the box, the voice VLAN is reachable.
+      # In `provision` mode (wan0 present) it stays fully open for apt.
+      set -euo pipefail
+      OFFICE_NET="${OFFICE_NET:-10.13.20.0/24}"
+      if ip link show wan0 >/dev/null 2>&1; then
+        echo "[voiceops-fw] wan0 present (provision mode) — leaving firewall open"
+        exit 0
+      fi
+      nft -f - <<NFT
+      flush ruleset
+      table inet bastion {
+        chain input {
+          type filter hook input priority 0; policy drop;
+          iif "lo" accept
+          ct state established,related accept
+          ip protocol icmp accept
+          iifname "office0" tcp dport 22 accept
+          iifname "voice0"  ct state established,related accept
+        }
+        chain forward { type filter hook forward priority 0; policy drop; }
+        chain output  { type filter hook output priority 0; policy accept; }
+      }
+      NFT
+      echo "[voiceops-fw] VULNERABLE profile applied (ssh open to $OFFICE_NET, forward=drop)"
+  # ----- hardened firewall profile (defender exercise) ------------------
+  - path: /opt/ctf/voiceops-harden.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # HARDENED bastion policy (docs/DEFENDER.md). Closes the attack path:
+      #   * SSH restricted to a single management host (MGMT_HOST), NOT the
+      #     office user LAN — office01 can no longer reach the bastion at all.
+      #   * FORWARD stays dropped. OUTPUT restricted to the voice VLAN.
+      # After applying this, the office01 -> voiceops01 pivot must FAIL. Verify
+      # per docs/DEFENDER.md.
+      set -euo pipefail
+      MGMT_HOST="${MGMT_HOST:-10.13.20.9}"   # dedicated admin jump, not office01
+      nft -f - <<NFT
+      flush ruleset
+      table inet bastion {
+        chain input {
+          type filter hook input priority 0; policy drop;
+          iif "lo" accept
+          ct state established,related accept
+          ip saddr $MGMT_HOST tcp dport 22 accept
+        }
+        chain forward { type filter hook forward priority 0; policy drop; }
+        chain output {
+          type filter hook output priority 0; policy drop;
+          oif "lo" accept
+          ct state established,related accept
+          oifname "voice0" accept
+        }
+      }
+      NFT
+      echo "[voiceops-fw] HARDENED profile applied (ssh only from $MGMT_HOST; office LAN blocked)"
+  - path: /etc/systemd/system/ctf-voiceops-fw.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=voiceops01 bastion firewall (vulnerable profile)
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      Type=oneshot
+      ExecStart=/opt/ctf/voiceops-firewall.sh
+      RemainAfterExit=true
+      [Install]
+      WantedBy=multi-user.target
+
+  # ----- provisioning self-test (parsed by lab.sh verify) ---------------
+  - path: /opt/ctf/selftest.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # Machine-readable provisioning check for the orchestrator. Non-fatal.
+      ok=1
+      note() { local d="$1" cond="$2"; if eval "$cond" >/dev/null 2>&1; then s=ok; else s=MISSING; ok=0; fi; printf 'voiceops01-dep %s=%s\n' "$d" "$s"; }
+      note nft              'command -v nft'
+      note sshd             'command -v sshd || test -x /usr/sbin/sshd'
+      note socat            'command -v socat'
+      note svcdeploy-user   'id svcdeploy'
+      note authorized-keys  'test -s /home/svcdeploy/.ssh/authorized_keys'
+      note pivot-flag       'grep -q FLAG /home/svcdeploy/BASTION-README.txt'
+      note fw-vuln-script    'test -x /opt/ctf/voiceops-firewall.sh'
+      note fw-harden-script  'test -x /opt/ctf/voiceops-harden.sh'
+      note ssh-enabled      'systemctl is-enabled ssh || systemctl is-enabled sshd'
+      [ "$ok" = 1 ] && echo 'CTF-SELFTEST voiceops01 RESULT=OK' || echo 'CTF-SELFTEST voiceops01 RESULT=FAIL'
+
+runcmd:
+  - [ bash, -lc, "install -d -m0700 -o svcdeploy -g svcdeploy /home/svcdeploy/.ssh" ]
+  - [ systemctl, daemon-reload ]
+  - [ systemctl, enable, ssh ]
+  - [ systemctl, enable, ctf-voiceops-fw.service ]
+  # Do not forward between the two segments: the bastion is a pivot, not a router.
+  - [ bash, -lc, "sysctl -w net.ipv4.ip_forward=0 || true" ]
+  - [ bash, -lc, "printf '\\n  voiceops01 — voice-ops bastion. Dual-homed: office0 (10.13.20.40) + voice0 (10.13.37.40).\\n  Authorized lab only.\\n\\n' > /etc/motd" ]
+  - [ bash, -lc, "sleep 3; bash /opt/ctf/selftest.sh || true" ]
+
+final_message: "voiceops01 provisioned. Bastion between office LAN and voice VLAN. svcdeploy = key-only."
+
+power_state:
+  mode: poweroff
+  timeout: 600
+  condition: true
