@@ -71,7 +71,7 @@ files to read (no answers spelled out):
 
 - `office01:/var/log/rsupport.log` — the DIAG injection + shell spawn (`allow_diag_exec=yes`).
 - `voiceops01:/var/log/auth.log` — password auth for `voipadmin` accepted **from** office01.
-- `voiceops01:/etc/asterisk/pjsip_wizard.conf` — `dtls_verify=no`.
+- `voiceops01:/etc/asterisk/pjsip.conf` — `dtls_verify=no`.
 
 Three matching controls, each a real admin action on the right host:
 
