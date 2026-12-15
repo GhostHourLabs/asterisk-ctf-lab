@@ -22,10 +22,10 @@
   },
   "ami": { "port": 5038, "banner": "Asterisk Call Manager/7.0.3", "user": "admin", "secret": "amp111" },
   "calls": {
-    "sdes": { "from": "120", "to": "700", "profile": "RTP/SAVP", "crypto_suite": "AES_CM_128_HMAC_SHA1_80", "inline_key": "7fK2v9QmR3cLp0wZ4sXr8TnB1dHgJ6uYeAoI5kQ2vM=", "codec": "PCMU/8000" },
+    "sdes": { "from": "120", "to": "700", "profile": "RTP/SAVP", "crypto_suite": "AES_CM_128_HMAC_SHA1_80", "inline_key": "hBl9tj5Uo45a7v9zgRN24ZkmHtTuy3BmDc6PLTl7", "codec": "PCMU/8000" },
     "dtls": { "from": "121", "to": "701", "profile": "RTP/SAVPF", "fingerprint": "sha-256 9A:F2:11:7C:3D:58:A0:EE:4B:2C:19:88:D7:6F:34:C1:0B:5E:92:AD:71:88:FE:04:33:19:2A:6C:5D:E7:B0:12" }
   },
-  "sip_digest_hash_121": "$sip$*10.13.37.10*121*asterisk*REGISTER*sip%2F10.13.37.10*0a9c2f...*MD5*8c4e2f1a9b3d7e6f5a2c1d0b9e8f7a6c",
+  "sip_digest_hash_121": "$sip$*10.13.37.10*10.13.37.10*121*asterisk*REGISTER*sip*10.13.37.10**1b7f3c2a5e9d0416****MD5*0d4707b1bd33c3123271d69fb48e0ddd",
   "dtls_cracked_secret": "dtls121",
   "breach": {
     "rsupport": {
