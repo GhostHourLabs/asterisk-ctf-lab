@@ -38,6 +38,10 @@ h2{font-size:22px;margin:30px 0 6px;color:#eafcff;text-shadow:0 0 12px rgba(0,22
 .card h3{font-size:17px}
 .card p{font-size:13px;color:#b9d9e6;line-height:1.55}
 code{background:#04060f;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:12.5px;color:#aef3ff;word-break:break-all;white-space:pre-wrap}
+.hint{background:#04060f;border:1px dashed var(--line);border-radius:8px;padding:9px 11px;font-size:12px;color:var(--dim);line-height:1.55}
+.hint .tech{color:var(--mag);letter-spacing:.04em}
+.hint b{color:var(--cyan);font-weight:600}
+.hint .ask{color:#cdeefb}
 a.enter{display:inline-block;background:#0a1430;color:var(--cyan);border:1px solid var(--cyan);border-radius:8px;padding:10px 14px;font-size:13px;text-decoration:none;text-align:center}
 a.enter:hover{background:#12305e;box-shadow:0 0 14px rgba(0,229,255,.35)}
 .rules li{margin:6px 0 6px 18px;font-size:13.5px;color:#b9d9e6;line-height:1.55}
@@ -90,19 +94,19 @@ Flags: <b>FLAG{...}</b> — the browser range uses the same values as the scored
     <div><span class="tag">Breach 1 · Initial access</span><span class="pts">30 p</span></div>
     <h3>Pop office01</h3>
     <p>A workstation on 10.13.20.0/24 runs a "RemoteSupport" agent on tcp/7070. Its PING/DIAG host field is handed to a shell unsanitised — classic command injection (CWE-78). Turn it into an interactive shell.</p>
-    <code>nc 10.13.20.15 7070 · OS command injection</code>
+    <div class="hint"><span class="tech">raw TCP · port 7070 · OS command injection</span><br>Talk to the service by hand, then abuse the host field. <b>man rsupportd</b> · <b>man nc</b></div>
   </div>
   <div class="card">
     <div><span class="tag">Breach 2 · Discovery</span><span class="pts">20 p</span></div>
     <h3>Loot the box</h3>
     <p>Enumerate office01 as the service account. An internal provisioning script hardcodes the voice-ops jumphost password in cleartext — the kind of secret that should never sit on a workstation.</p>
-    <code>cat /opt/deploy/provision.sh · cleartext creds</code>
+    <div class="hint"><span class="tech">post-exploitation enumeration · cleartext secret</span><br>Walk the filesystem the service account can read. Deploy and provisioning scripts are where secrets go to hide.</div>
   </div>
   <div class="card">
     <div><span class="tag">Breach 3 · Lateral</span><span class="pts">30 p</span></div>
     <h3>Pivot to voiceops01</h3>
     <p>Reuse the looted password to SSH to the dual-homed voice-ops jumphost (office 10.13.20.9 / voice 10.13.37.9). From there — and only from there — the PBX and the capture box are reachable.</p>
-    <code>sshpass -p … ssh voipadmin@10.13.20.9</code>
+    <div class="hint"><span class="tech">credential reuse · dual-homed pivot</span><br>A password looted on one host is a key to the next. <b>man sshpass</b> · <b>man ssh</b></div>
   </div>
 </div>
 
@@ -113,43 +117,43 @@ Flags: <b>FLAG{...}</b> — the browser range uses the same values as the scored
     <div><span class="tag">Stage 1 · Recon</span><span class="pts">10 p</span></div>
     <h3>Recon &amp; enumerate</h3>
     <p>The PBX answers SIP on UDP/5060 in the clear. Fingerprint the service and read what it tells you about itself — the flag is leaked in a SIP response header.</p>
-    <code>nmap --script sip-methods · svmap · sngrep</code>
+    <div class="hint"><span class="tech">SIP · UDP/5060 · service fingerprinting</span><br>A default scan won't see it. Find the right flags yourself. <b>man nmap</b> · <b>man svmap</b></div>
   </div>
   <div class="card">
     <div><span class="tag">Stage 2 · CTI</span><span class="pts">20 p</span></div>
     <h3>Own AMI</h3>
     <p>Asterisk exposes a computer-telephony management interface in the clear on TCP/5038. Log into it — or sniff it from the dumper — and watch the events: a recurring UserEvent beacon carries the flag.</p>
-    <code>nc 10.13.37.10 5038 · AMI UserEvent</code>
+    <div class="hint"><span class="tech">AMI · cleartext TCP/5038 · line protocol</span><br>Speak the protocol by hand, or read it off the wire. <b>man nc</b> · <b>man tshark</b></div>
   </div>
   <div class="card">
     <div><span class="tag">Stage 3 · SRTP easy</span><span class="pts">30 p</span></div>
     <h3>Decrypt SDES call</h3>
     <p>A "secure" call is placed to extension 700. It is SRTP — but the keying was done with SDES. Capture the call, recover the key, decrypt the media, and listen: the flag is spoken in the audio.</p>
-    <code>sip-summary.sh · srtp-crack.sh · extract-media.sh</code>
+    <div class="hint"><span class="tech">SRTP · SDES keying · ext 700</span><br>SDES puts the key somewhere it shouldn't be — find it, decrypt, decode to audio. <b>man tshark</b> · <b>man srtp-decrypt</b> · <b>man rtp-extract</b> · <b>man transcribe</b></div>
   </div>
   <div class="card">
     <div><span class="tag">Stage 4 · SRTP hard</span><span class="pts">50 p</span></div>
     <h3>Crack DTLS-SRTP</h3>
-    <p>A second secure call goes to extension 701 — DTLS-SRTP, forward secrecy, no planted key leak. Passive sniffing will NOT work. Attack it like a real adversary: ARP-spoof, rewrite <code style="padding:1px 5px">a=fingerprint</code>, MITM the handshake — or crack ext 121's SIP digest and register as 121.</p>
-    <code>dtls-mitm · hashcat -m 11400</code>
+    <p>A second secure call goes to extension 701 — DTLS-SRTP, forward secrecy, no planted key leak. Passive sniffing will NOT work. Attack it like a real adversary: get on-path, tamper with the trust anchor carried in cleartext SIP, and terminate the handshake yourself — or crack ext 121's SIP digest and register as 121.</p>
+    <div class="hint"><span class="tech">DTLS-SRTP · ext 701 · active MITM (passive fails)</span><br>Trust rides in a cleartext SDP line — what if you rewrite it? <b>man arpspoof</b> · <b>man dtls-mitm</b> · <b>man hashcat</b></div>
   </div>
   <div class="card">
     <div><span class="tag">Stage 5 · Bonus</span><span class="pts">20 p</span></div>
     <h3>SIP replay</h3>
     <p>The PBX signs its SIP MESSAGEs with a shared key — but the digest covers only part of the message. Capture a signed MESSAGE, work out what the signature does not cover, and forge one the PBX will accept.</p>
-    <code>HMAC covers From|To|nonce — swap the body to UNLOCK</code>
+    <div class="hint"><span class="tech">SIP MESSAGE · keyed digest · signature scope</span><br>Capture a signed request, then ask: which fields does the HMAC actually protect? <b>man tshark</b> · <b>man sipexer</b></div>
   </div>
   <div class="card">
     <div><span class="tag">Blue · Break the chain</span><span class="pts">40 p</span></div>
     <h3>Harden it (assumed breach)</h3>
     <p>Now defend. The attack left three indicators — in the support agent log, the jumphost auth log, and the PBX config. Read them, then apply the matching control on the right host: stop the vulnerable agent, rotate the leaked credential, and turn on DTLS fingerprint verification. Then watch the chain stop working.</p>
-    <code>systemctl · passwd · pbxctl set 701 dtls_verify yes</code>
+    <div class="hint"><span class="tech">blue team · three indicators, three controls</span><br>One fix per host — the man pages tell you the knobs. <b>man systemctl</b> · <b>man passwd</b> · <b>man pbxctl</b> · <b>man harden</b></div>
   </div>
   <div class="card">
     <div><span class="tag">Scored run</span><span class="pts">CTFd</span></div>
     <h3>The real lab</h3>
-    <p>Three QEMU VMs on an isolated hub — target, dumper, attacker — scored by CTFd with dynamic decay and paid hints. Flags for stages 3–4 are spoken in real audio. Clone it, run <code style="padding:1px 5px">lab.sh</code>, and bleed.</p>
-    <code>git clone https://github.com/GhostHourLabs/asterisk-ctf-lab</code>
+    <p>Three QEMU VMs on an isolated hub — target, dumper, attacker — scored by CTFd with dynamic decay and paid hints. Flags for stages 3–4 are spoken in real audio. Clone it, follow the README, and bleed.</p>
+    <div class="hint"><span class="tech">isolated QEMU hub · CTFd scoring</span><br>Get it from <a class="back" href="https://github.com/GhostHourLabs/asterisk-ctf-lab">GitHub</a> and read the README to stand it up.</div>
   </div>
 </div>
 
@@ -169,7 +173,7 @@ Flags: <b>FLAG{...}</b> — the browser range uses the same values as the scored
 </div>
 <script>
 const term=document.getElementById("term");
-const lines=[["p","attacker@lab:~$ "],["c","nmap -sU -p5060 10.13.37.10"],["",""],["d","5060/udp open  sip  Asterisk PBX 18.9.0 (GHOSTHOUR-EDU)"],["p","attacker@lab:~$ "],["c","svmap 10.13.37.0/24"],["",""],["d","10.13.37.10  Asterisk 18.9.0  — the PBX is talking."],["p","attacker@lab:~$ "],["c","./own_the_pbx --stage all"],["",""],["d","Five stages loaded. The ghost is listening on 5060."]];
+const lines=[["p","attacker@lab:~$ "],["c","nmap 10.13.37.10"],["",""],["d","Host up. Nothing on the default scan. SIP speaks UDP — which flags? which port?"],["p","attacker@lab:~$ "],["c","svmap 10.13.37.0/24"],["",""],["d","10.13.37.10  something is answering on the voice net."],["p","attacker@lab:~$ "],["c","man nmap"],["",""],["d","Read the page. Pick your own flags. Five stages. The ghost is on 5060."]];
 let li=0;
 function typeLines(){
   if(li>=lines.length){term.innerHTML+='\n<span class="p">attacker@lab:~$ </span><span class="cursor"></span>';return}
