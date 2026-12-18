@@ -27,8 +27,17 @@ MAC_ATTACKER="52:54:00:13:37:30"
 # QEMU "socket multicast" network = a virtual Ethernet HUB. Every VM attached
 # to the same mcast group/port sees every frame on the segment, which is what
 # lets the dumper passively sniff SIP + SRTP between the other machines.
-# This group is link-local only; it never leaves the host.
+#
+# SECURITY: QEMU joins the group on whatever interface the host's default
+# route uses unless told otherwise, which would put every lab frame (cleartext
+# SIP, SRTP, AMI creds) on the student's physical LAN and let anyone on that
+# LAN inject frames into the lab. LAB_MCAST_LOCALADDR pins the hub to the
+# host loopback, so the segment never leaves this machine. Do not change it.
 LAB_MCAST="230.13.37.1:13370"
+LAB_MCAST_LOCALADDR="127.0.0.1"
+
+# Where shared in-guest hardening files live (inlined into each VM's seed).
+LAB_COMMON_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Base guest image (Debian 12 "bookworm" generic cloud, amd64).
 BASE_IMAGE_URL="https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2"
@@ -82,8 +91,13 @@ accel_args() {
 }
 
 # Build the two netdev fragments.
-#   lab      -> ONLY the isolated hub nic (fully sandboxed, no internet)
-#   provision-> hub nic + a user-mode NAT nic (internet for apt/cloud-init)
+#   lab      -> ONLY the isolated hub nic (fully sandboxed, no internet).
+#               This is the only mode students run; it never uses user-mode
+#               NAT, tap or bridge networking.
+#   provision-> hub nic + a user-mode NAT nic (internet for apt/cloud-init).
+#               One-off first boot running only our own cloud-init; the guest
+#               firewall still blocks the host alias 10.0.2.2, private LANs and
+#               cloud metadata on that NIC (common/guest-firewall.nft).
 # Usage: net_args <mac> <mode>
 # WAN (provision-only NAT) nic MAC: lab MAC with 4th octet set to ee, so the
 # seed's network-config can match it and enable DHCP on it.
@@ -92,15 +106,50 @@ wan_mac() { echo "$1" | sed 's/^\(..:..:..\):..:/\1:ee:/'; }
 net_args() {
   local mac="$1" mode="$2"
   local hub="-device virtio-net-pci,netdev=lab,mac=${mac} \
-            -netdev socket,id=lab,mcast=${LAB_MCAST}"
+            -netdev socket,id=lab,mcast=${LAB_MCAST},localaddr=${LAB_MCAST_LOCALADDR}"
   case "$mode" in
     lab)       echo "$hub" ;;
-    provision) echo "$hub -device virtio-net-pci,netdev=wan,mac=$(wan_mac "$mac") -netdev user,id=wan" ;;
+    provision) echo "$hub -device virtio-net-pci,netdev=wan,mac=$(wan_mac "$mac") -netdev user,id=wan,ipv6=off" ;;
     *)         die "unknown net mode: $mode (use 'lab' or 'provision')" ;;
   esac
 }
 
-ensure_dirs() { mkdir -p "$IMG_DIR" "$RUN_DIR"; }
+# Run state holds QEMU monitor sockets (full VM control) and serial logs
+# (flags, creds): keep both private to the student's user.
+ensure_dirs() {
+  mkdir -p "$IMG_DIR" "$RUN_DIR"
+  chmod 700 "$LAB_ROOT" "$IMG_DIR" "$RUN_DIR" 2>/dev/null || true
+}
+
+# Host-protection QEMU flags, added to every launch:
+#   seccomp sandbox: QEMU may not spawn processes, gain privileges, or use
+#   obsolete syscalls, which limits what a VM escape could do on the host.
+#   Skipped (with a warning) only if this QEMU was built without seccomp.
+hardening_args() {
+  local qemu; qemu="$(qemu_bin)"
+  local sb="-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny"
+  if [ -z "${_LAB_SECCOMP_OK:-}" ]; then
+    # A supported -sandbox makes this probe idle until timeout (rc 124);
+    # an unsupported one makes QEMU exit at once with an error.
+    if timeout 2 "$qemu" -machine none -display none -S -monitor none \
+         -serial none -parallel none $sb </dev/null >/dev/null 2>&1; then
+      _LAB_SECCOMP_OK=no
+    else
+      [ "$?" -eq 124 ] && _LAB_SECCOMP_OK=yes || _LAB_SECCOMP_OK=no
+    fi
+    export _LAB_SECCOMP_OK
+  fi
+  if [ "$_LAB_SECCOMP_OK" = yes ]; then echo "$sb"
+  else warn "this QEMU has no seccomp support -> running without -sandbox"; fi
+}
+
+# Never run the VMs as root: a VM escape would then own the host.
+check_not_root() {
+  if [ "$(id -u)" -eq 0 ] && [ "${LAB_ALLOW_ROOT:-0}" != 1 ]; then
+    warn "running QEMU as root is unsafe: run ./lab.sh as your normal user"
+    warn "(add yourself to the 'kvm' group for /dev/kvm). Set LAB_ALLOW_ROOT=1 to silence."
+  fi
+}
 
 # Per-VM identity lookups (used by the orchestrator).
 vm_ip()  { case "$1" in target) echo "$IP_TARGET";; dumper) echo "$IP_DUMPER";; attacker) echo "$IP_ATTACKER";; *) die "unknown vm: $1";; esac; }
@@ -117,6 +166,27 @@ make_overlay() {
     qemu-img create -q -f qcow2 -F qcow2 -b "$IMG_DIR/$base" "$overlay" "$VM_DISK_SIZE" >&2
   fi
   echo "$overlay"
+}
+
+# Inline shared files into a cloud-init user-data. A line of the form
+#   <indent>#@ctf-include common/<file>
+# is replaced by that file's lines, each prefixed with the same indent, so one
+# copy of the guest firewall / sandbox check serves every VM.
+# Usage: expand_includes <user-data-file>   (prints the expanded YAML)
+expand_includes() {
+  local root; root="$(cd "$LAB_COMMON_DIR/.." && pwd)"
+  awk -v root="$root" '
+    match($0, /^[ ]*#@ctf-include [^ ]+$/) {
+      ind = $0; sub(/#@ctf-include.*/, "", ind)
+      f = $0; sub(/^[ ]*#@ctf-include /, "", f)
+      if (f !~ /^common\/[A-Za-z0-9._-]+$/) { print "bad include: " f > "/dev/stderr"; exit 2 }
+      n = 0
+      while ((getline l < (root "/" f)) > 0) { print (l == "" ? "" : ind l); n++ }
+      close(root "/" f)
+      if (n == 0) { print "empty/missing include: " f > "/dev/stderr"; exit 2 }
+      next
+    }
+    { print }' "$1"
 }
 
 # Build a NoCloud seed ISO from a user-data file + hostname/ip/mac.
@@ -148,7 +218,7 @@ EOF
 instance-id: $name
 local-hostname: $host
 EOF
-  cp "$udata" "$tmp/user-data"
+  expand_includes "$udata" >"$tmp/user-data" || die "could not inline shared files into $udata"
 
   if command -v cloud-localds >/dev/null 2>&1; then
     cloud-localds --network-config="$tmp/network-config" "$seed" "$tmp/user-data" "$tmp/meta-data"
@@ -169,10 +239,12 @@ EOF
 launch() {
   local name="$1" overlay="$2" seed="$3" mac="$4" mode="$5"; shift 5
   local qemu; qemu="$(qemu_bin)"
+  check_not_root
   log "booting $name (mode=$mode)  console: this terminal; login: ctf / ctf"
   # shellcheck disable=SC2046
   exec "$qemu" \
     $(accel_args) \
+    $(hardening_args) \
     -m "$VM_RAM_MB" -smp "$VM_CPUS" \
     -drive file="$overlay",if=virtio,format=qcow2 \
     -drive file="$seed",if=virtio,format=raw,readonly=on \
@@ -189,19 +261,36 @@ launch_bg() {
   local name="$1" overlay="$2" seed="$3" mac="$4" mode="$5"; shift 5
   local qemu; qemu="$(qemu_bin)"
   local slog="$RUN_DIR/$name.serial.log" pid="$RUN_DIR/$name.pid" mon="$RUN_DIR/$name.mon"
+  local qlog="$RUN_DIR/$name.qemu.log"
   ensure_dirs; : > "$slog"; rm -f "$mon" "$pid"
+  check_not_root
   log "booting $name (mode=$mode) [bg]  serial: $slog"
   # shellcheck disable=SC2046
-  "$qemu" \
+  setsid "$qemu" \
     $(accel_args) \
+    $(hardening_args) \
     -m "$VM_RAM_MB" -smp "$VM_CPUS" \
     -drive file="$overlay",if=virtio,format=qcow2 \
     -drive file="$seed",if=virtio,format=raw,readonly=on \
     $(net_args "$mac" "$mode") \
     -display none -serial "file:$slog" \
     -monitor "unix:$mon,server,nowait" \
-    -pidfile "$pid" -daemonize \
-    -name "$name" "$@"
+    -pidfile "$pid" \
+    -name "$name" "$@" </dev/null >"$qlog" 2>&1 &
+  # Not -daemonize: QEMU's seccomp sandbox (elevateprivileges/spawn=deny)
+  # forbids the setsid/fork that -daemonize needs, so detach from the shell
+  # instead and wait for QEMU to write its pidfile (= init succeeded).
+  # (setsid may fork once, so poll the pidfile rather than $!.)
+  local i p
+  for i in $(seq 1 50); do
+    p="$(cat "$pid" 2>/dev/null || true)"
+    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+      sleep 0.5; kill -0 "$p" 2>/dev/null && return 0
+    fi
+    sleep 0.2
+  done
+  cat "$qlog" >&2
+  die "QEMU failed to start $name (log: $qlog)"
 }
 
 vm_pid()     { cat "$RUN_DIR/$1.pid" 2>/dev/null; }

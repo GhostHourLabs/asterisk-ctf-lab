@@ -1,0 +1,67 @@
+#!/usr/sbin/nft -f
+# =============================================================================
+# GhostHourSec lab — in-guest sandbox firewall (installed on EVERY lab VM)
+#
+# Source of truth: common/guest-firewall.nft. make_seed (common/lib.sh) inlines
+# it into each VM's cloud-init at /etc/ctf/sandbox.nft; the systemd unit
+# ctf-sandbox-firewall.service loads it before the network comes up.
+#
+# Policy: default DROP in every direction. A VM may only talk to the lab
+# segments. The VMs have NO internet and NO path to the host or the student's
+# LAN — the scoreboard phone-home runs in the CTFd container on the HOST, not
+# in any VM, so no VM needs (or gets) an outbound exception.
+#
+# This is defence in depth. The real boundary is QEMU: in lab mode each VM has
+# exactly one NIC, a socket-multicast hub pinned to the host loopback, and no
+# route anywhere else. See docs/SECURITY.md.
+# =============================================================================
+flush ruleset
+
+# 10.13.37.0/24 = voice segment, 10.13.20.0/24 = office segment (fullchain).
+define LAB_NETS = { 10.13.37.0/24, 10.13.20.0/24 }
+
+# Never reachable, even during provisioning: the QEMU user-net host alias
+# (10.0.2.2 = the student's host loopback), private LANs, CGNAT, link-local
+# (cloud metadata 169.254.169.254), multicast and reserved space.
+define NO_GO = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8,
+                 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16,
+                 198.18.0.0/15, 224.0.0.0/3 }
+
+# QEMU user-net DNS resolver, used only by the one-off provisioning boot.
+define PROV_DNS = 10.0.2.3
+
+table inet ctf_sandbox {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iif "lo" accept
+    ct state established,related accept
+    # Inter-VM lab traffic (recon, SIP/RTP, AMI/ARI, MITM redirects, pivots).
+    ip saddr $LAB_NETS accept
+    # Provisioning NIC (wan0 only exists during `provision`): DHCP replies.
+    iifname "wan0" udp sport 67 udp dport 68 accept
+    # IPv6 is not used by the lab; everything else falls to policy drop.
+  }
+
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+    # Lab <-> lab only (the attacker's ARP-spoof MITM needs this).
+    ip saddr $LAB_NETS ip daddr $LAB_NETS accept
+  }
+
+  chain output {
+    type filter hook output priority filter; policy drop;
+    oif "lo" accept
+    ct state established,related accept
+    ip daddr $LAB_NETS accept
+
+    # ---- provisioning boot only (wan0 is absent in lab mode) ---------------
+    # Package mirrors / git / model downloads: HTTP(S) to PUBLIC addresses
+    # only, never the host, the LAN or cloud metadata.
+    oifname "wan0" udp sport 68 udp dport 67 accept
+    oifname "wan0" ip daddr $PROV_DNS meta l4proto { tcp, udp } th dport 53 accept
+    oifname "wan0" ip daddr $NO_GO reject
+    oifname "wan0" ip daddr != $NO_GO tcp dport { 80, 443 } accept
+    # Fail fast (not a silent timeout) for anything else, incl. IPv6.
+    oifname "wan0" reject
+  }
+}
