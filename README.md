@@ -15,6 +15,13 @@ every VM. Nothing on your LAN can reach them and they cannot reach your
 services, LAN or the internet. Run `./lab.sh audit` to check it on your
 machine, and read [docs/SECURITY.md](docs/SECURITY.md) for host-side advice.
 
+> **No system is safe: verify it yourself before you start.** Follow
+> [docs/SECURITY.md → Verify it yourself](docs/SECURITY.md#verify-it-yourself)
+> to check on your own machine that the firewall rules don't leak and that the
+> only thing leaving your computer is the encrypted scoreboard report, with no
+> data from your system in it. Compare with
+> [our test results](docs/SECURITY.md#our-test-results).
+
 ## Layout
 ```
 lab.sh     one-command orchestrator (deps/fetch/validate/provision/up/verify/...)

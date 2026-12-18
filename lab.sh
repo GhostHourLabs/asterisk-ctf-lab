@@ -152,6 +152,7 @@ cmd_all() {
   cmd_verify    || warn "verify reported problems (see above)"
   cmd_up            # boot all VMs in sandboxed lab mode -> turnkey running lab
   log "lab ready and running. Check: $0 status"
+  log "No system is safe: verify the sandbox yourself -> docs/SECURITY.md (Verify it yourself)"
 }
 
 main() {
