@@ -31,6 +31,7 @@ ssh_pwauth: true
 
 package_update: true
 packages:
+  - nftables
   - asterisk
   - asterisk-modules
   - asterisk-config
@@ -42,6 +43,21 @@ packages:
   - iproute2
 
 write_files:
+  # ---- sandbox firewall (shared files, inlined from common/ by make_seed) ----
+  # Default-deny nftables ruleset: lab segments only, no host/LAN/internet.
+  - path: /etc/ctf/sandbox.nft
+    permissions: '0600'
+    content: |
+      #@ctf-include common/guest-firewall.nft
+  - path: /etc/systemd/system/ctf-sandbox-firewall.service
+    permissions: '0644'
+    content: |
+      #@ctf-include common/ctf-sandbox-firewall.service
+  - path: /opt/ctf/sandbox-check.sh
+    permissions: '0755'
+    content: |
+      #@ctf-include common/sandbox-check.sh
+
   # ===========================================================================
   # Asterisk configs are staged under /opt/ctf/asterisk and copied into
   # /etc/asterisk by runcmd AFTER the package install, to avoid dpkg conffile
@@ -442,6 +458,7 @@ write_files:
       chk "ARI tcp/8088 listening"       bash -c "ss -ltn 2>/dev/null | grep -q ':8088'"
       chk "700 in from-secure-sdes"      bash -c "asterisk -rx 'dialplan show from-secure-sdes' 2>/dev/null | grep -q 700"
       chk "701 in from-secure-dtls"      bash -c "asterisk -rx 'dialplan show from-secure-dtls' 2>/dev/null | grep -q 701"
+      chk "sandbox firewall (default deny)" bash /opt/ctf/sandbox-check.sh
       chk "700 NOT in from-internal"     bash -c "! asterisk -rx 'dialplan show from-internal' 2>/dev/null | grep -q 700"
       echo "=== result: $pass passed, $fail failed ==="
       if [ "$fail" -eq 0 ]; then echo "SELFTEST: OK"; else echo "SELFTEST: FAILURES"; fi
@@ -450,6 +467,9 @@ write_files:
       } | tee "$LOG"
 
 runcmd:
+  # Sandbox firewall FIRST, so every later step is already restricted. ufw and
+  # the stock nftables.service are masked so nothing can flush our ruleset.
+  - [ bash, -lc, "systemctl mask ufw.service nftables.service 2>/dev/null; systemctl daemon-reload; systemctl enable --now ctf-sandbox-firewall.service" ]
   # Install our configs over the package defaults (post-install -> no conffile race)
   - [ bash, -lc, "install -m0640 -o root -g asterisk /opt/ctf/asterisk/*.conf /etc/asterisk/" ]
   - [ bash, /opt/ctf/gen-dtls-cert.sh ]

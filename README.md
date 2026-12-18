@@ -8,6 +8,13 @@ SRTP decryption, RTP/SRTP replay).
 **Authorized educational lab only.** Everything runs on one isolated virtual
 network with no route off the QEMU host during exercises.
 
+**Your computer stays protected.** In lab mode the VMs can only reach each
+other: one hub network pinned to the host loopback, no NAT/tap/bridge, QEMU in
+a seccomp sandbox as your normal user, and a default-deny firewall inside
+every VM. Nothing on your LAN can reach them and they cannot reach your
+services, LAN or the internet. Run `./lab.sh audit` to check it on your
+machine, and read [docs/SECURITY.md](docs/SECURITY.md) for host-side advice.
+
 ## Layout
 ```
 lab.sh     one-command orchestrator (deps/fetch/validate/provision/up/verify/...)
@@ -18,7 +25,7 @@ attacker/  cloud-init + run-attacker.sh (sip-enum, srtp-crack, mitm/, rtp-replay
            local models: transcribe.sh / analyst.sh)
 ctfd/      scoring & hint platform (Docker Compose): point-costing hints,
            decaying scores, flag rotation, anti-hint-farming, local-model helper
-docs/      TOPOLOGY, FLAGS, RUNBOOK, TESTING, HINTS
+docs/      TOPOLOGY, FLAGS, RUNBOOK, TESTING, HINTS, SECURITY (host safety)
 ```
 
 ## Scoreboard
@@ -53,6 +60,7 @@ cd ctf-lab
 VM_RAM_MB=3072 ./lab.sh all   # deps -> fetch -> validate -> provision -> verify
 ./lab.sh up                   # boot all three in sandboxed lab mode
 ./lab.sh status
+./lab.sh audit                # confirm the VMs are sealed off from your host/LAN
 ```
 See `docs/RUNBOOK.md` for details, `docs/FLAGS.md` for the stage-by-stage run,
 `docs/TESTING.md` for how it self-verifies. (The individual `run-<vm>.sh

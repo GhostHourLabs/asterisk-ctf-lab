@@ -12,6 +12,8 @@
 #   status               show which VMs are running
 #   down [vm...]         graceful shutdown (ACPI), then kill if needed
 #   verify               re-check provision self-tests from the serial logs
+#   audit                check the running VMs are sealed off from the host
+#                        and LAN (see docs/SECURITY.md)
 #   clean                remove overlays, seeds, run state (keeps base image)
 #   all                  deps -> fetch -> validate -> provision -> verify -> up
 #                        (turnkey: ends with every VM running in lab mode)
@@ -78,7 +80,7 @@ _report() {   # inspect a serial log for the self-test verdict
   local vm="$1" slog="$RUN_DIR/$vm.serial.log"
   local line; line="$(grep "CTF-SELFTEST $vm RESULT=" "$slog" 2>/dev/null | tail -n1 || true)"
   if   echo "$line" | grep -q "RESULT=OK";   then log "SELF-TEST $vm: OK"; return 0
-  elif echo "$line" | grep -q "RESULT=FAIL"; then warn "SELF-TEST $vm: FAIL — missing deps:"; grep "$vm-dep .*MISSING" "$slog" || true; return 1
+  elif echo "$line" | grep -q "RESULT=FAIL"; then warn "SELF-TEST $vm: FAIL — missing deps:"; grep -e "$vm-dep .*MISSING" -e "sandbox .*=FAIL" "$slog" || true; return 1
   else warn "SELF-TEST $vm: no verdict in serial log ($slog). Did cloud-init run? (target may lack the self-test/power_state yet)"; return 1
   fi
 }
@@ -93,6 +95,7 @@ cmd_up() {
     launch_bg "$vm" "$overlay" "$seed" "$(vm_mac "$vm")" lab
   done
   cmd_status
+  cmd_audit || true
 }
 
 cmd_down()   { local vm; for vm in $(pick "$@"); do vm_stop "$vm"; done; }
@@ -103,6 +106,39 @@ cmd_status() {
   done
 }
 cmd_verify() { local vm rc=0; for vm in $(discover); do _report "$vm" || rc=1; done; return "$rc"; }
+
+# Host-side isolation audit of the RUNNING VMs (Linux hosts). Checks what the
+# student's machine actually exposes, not just what the scripts intend.
+cmd_audit() {
+  local vm p cl rc=0 any=0
+  ok()  { printf '  \033[1;32mok\033[0m    %s\n' "$*"; }
+  bad() { printf '  \033[1;31mFAIL\033[0m  %s\n' "$*"; rc=1; }
+  log "isolation audit (docs/SECURITY.md)"
+  for vm in $(discover); do
+    vm_running "$vm" || continue; any=1; p="$(vm_pid "$vm")"
+    cl="$(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null || true)"
+    [ "$(stat -c %u "/proc/$p")" != 0 ] && ok "$vm: QEMU runs as an unprivileged user" \
+                                         || bad "$vm: QEMU runs as root"
+    if echo "$cl" | grep -Eq -- '-netdev (user|tap|bridge)|-nic |netdev=wan'; then
+      bad "$vm: has a host-reaching NIC (provision mode?) -> ./lab.sh down $vm && ./lab.sh up $vm"
+    else ok "$vm: only the lab hub NIC (no NAT/tap/bridge)"; fi
+    echo "$cl" | grep -q "localaddr=${LAB_MCAST_LOCALADDR}" \
+      && ok "$vm: hub pinned to host loopback" || bad "$vm: hub NOT pinned to loopback (frames reach your LAN)"
+    grep -q '^Seccomp:[[:space:]]*2' "/proc/$p/status" 2>/dev/null \
+      && ok "$vm: QEMU seccomp sandbox active" || bad "$vm: QEMU seccomp sandbox not active"
+  done
+  [ "$any" = 1 ] || { log "no VMs running (start them with: $0 up)"; return 0; }
+  if [ -r /proc/net/igmp ]; then
+    # 230.13.37.1 as it appears in /proc/net/igmp (little-endian hex)
+    local ifs; ifs="$(awk '/^[0-9]/{d=$2} /01250DE6/{print d}' /proc/net/igmp | sort -u | tr '\n' ' ')"
+    if [ "$ifs" = "lo " ]; then ok "host: lab multicast group joined on loopback only"
+    else bad "host: lab multicast group joined on: ${ifs:-none} (expected: lo)"; fi
+  fi
+  [ "$(stat -c %a "$RUN_DIR")" = 700 ] && ok "host: $RUN_DIR (monitor sockets, logs) is private" \
+                                      || bad "host: $RUN_DIR is not mode 700"
+  [ "$rc" = 0 ] && log "audit: VMs are sealed off from the host and LAN" || warn "audit: problems found (see above)"
+  return "$rc"
+}
 
 cmd_clean() {
   local vm; for vm in $(discover); do vm_running "$vm" && vm_stop "$vm"; done
@@ -123,8 +159,8 @@ main() {
   case "$c" in
     deps) cmd_deps;; fetch) cmd_fetch;; validate) cmd_validate;;
     provision) cmd_provision "$@";; up) cmd_up "$@";; down) cmd_down "$@";;
-    status) cmd_status;; verify) cmd_verify;; clean) cmd_clean;; all) cmd_all;;
-    ""|-h|--help|help) sed -n '2,32p' "$0";;
+    status) cmd_status;; verify) cmd_verify;; audit) cmd_audit;; clean) cmd_clean;; all) cmd_all;;
+    ""|-h|--help|help) sed -n '2,23p' "$0";;
     *) die "unknown command: $c (try: $0 help)";;
   esac
 }

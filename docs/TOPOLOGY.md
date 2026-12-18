@@ -9,8 +9,11 @@
 All VMs attach to one isolated virtual Ethernet segment implemented as a QEMU
 **socket multicast** network (`mcast=230.13.37.1:13370`). This behaves like a
 **hub**: every frame is seen by every VM, which is what lets the dumper sniff
-traffic it is not addressed to. The segment is link-local to the QEMU host and
+traffic it is not addressed to. The hub is pinned to the host loopback
+(`localaddr=127.0.0.1`), so frames never reach the host's physical LAN, and it
 has **no route to the host or the internet** during a `lab` run — the sandbox.
+Every VM also runs a default-deny firewall that only allows the lab segments.
+See [SECURITY.md](SECURITY.md).
 
 ```
             ┌──────────────── isolated hub (10.13.37.0/24) ────────────────┐
@@ -33,7 +36,9 @@ Change these in `common/lib.sh` (one place) if you re-address the lab.
 ## Two boot modes
 
 - **provision** — adds a user-mode NAT nic so cloud-init can `apt install` and
-  build tools. Run once per VM.
+  build tools. Run once per VM. The guest firewall limits that nic to public
+  HTTP/HTTPS + QEMU's DNS; the host (`10.0.2.2`), private LANs and cloud
+  metadata stay blocked.
 - **lab** — isolated hub nic only. No internet. This is the sandboxed mode
   students use.
 

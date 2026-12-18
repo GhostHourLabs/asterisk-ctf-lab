@@ -1,0 +1,14 @@
+[Unit]
+Description=GhostHourSec lab sandbox firewall (default deny, lab segments only)
+DefaultDependencies=no
+Before=network-pre.target
+Wants=network-pre.target
+After=nftables.service ufw.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/ctf/sandbox.nft
+
+[Install]
+WantedBy=sysinit.target

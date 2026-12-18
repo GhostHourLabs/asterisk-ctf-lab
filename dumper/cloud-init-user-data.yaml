@@ -23,6 +23,7 @@ ssh_pwauth: true
 
 package_update: true
 packages:
+  - nftables
   - tcpdump
   - tshark
   - sngrep
@@ -35,6 +36,21 @@ packages:
   - baresip
 
 write_files:
+  # ---- sandbox firewall (shared files, inlined from common/ by make_seed) ----
+  # Default-deny nftables ruleset: lab segments only, no host/LAN/internet.
+  - path: /etc/ctf/sandbox.nft
+    permissions: '0600'
+    content: |
+      #@ctf-include common/guest-firewall.nft
+  - path: /etc/systemd/system/ctf-sandbox-firewall.service
+    permissions: '0644'
+    content: |
+      #@ctf-include common/ctf-sandbox-firewall.service
+  - path: /opt/ctf/sandbox-check.sh
+    permissions: '0755'
+    content: |
+      #@ctf-include common/sandbox-check.sh
+
   # ----- live + bulk capture daemon -------------------------------------
   - path: /opt/ctf/capture.sh
     permissions: '0755'
@@ -236,9 +252,13 @@ write_files:
         printf 'dumper-dep %s=%s\n' "$c" "$s"
       done
       python3 -c 'import scapy' 2>/dev/null && echo 'dumper-dep scapy=ok' || { echo 'dumper-dep scapy=MISSING'; ok=0; }
+      bash /opt/ctf/sandbox-check.sh || ok=0
       [ "$ok" = 1 ] && echo 'CTF-SELFTEST dumper RESULT=OK' || echo 'CTF-SELFTEST dumper RESULT=FAIL'
 
 runcmd:
+  # Sandbox firewall FIRST, so every later step is already restricted. ufw and
+  # the stock nftables.service are masked so nothing can flush our ruleset.
+  - [ bash, -lc, "systemctl mask ufw.service nftables.service 2>/dev/null; systemctl daemon-reload; systemctl enable --now ctf-sandbox-firewall.service" ]
   - [ mkdir, -p, /var/captures ]
   # Enable but DO NOT auto-start capture, so the operator controls when a
   # flag-stage recording begins:  sudo systemctl start ctf-capture

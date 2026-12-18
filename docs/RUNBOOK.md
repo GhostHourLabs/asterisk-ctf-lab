@@ -21,6 +21,7 @@ cd ctf-lab
 | `provision`  | no* | yes (apt in guest) | yes |
 | `up`/`down`/`status` | no* | no | yes |
 | `verify`     | no  | no  | — |
+| `audit`      | no  | no  | yes (Linux `/proc`) |
 | `clean`      | no  | no  | — |
 
 \* `/dev/kvm` access usually means being in the `kvm` group; otherwise it still
