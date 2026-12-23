@@ -27,9 +27,10 @@ After the landing splash the student picks a track (switchable any time via **�
 in the top bar; progress is shared where stages overlap, keyed by flag id).
 
 ### Track A — Voice foothold (core / direct)
-The classic five stages, unchanged. Student starts on the **attacker** box (Kali,
-`10.13.37.30`) on the voice hub next to the PBX, with the **dumper** (Debian,
-`10.13.37.20`) for capture. Ladder: Recon → CTI → SRTP·SDES → SRTP·DTLS → Replay.
+The classic five stages, unchanged. Student starts on the **attacker** box — a
+hardened **AlmaLinux 9** operations host (`[ctf@attacker ~]$`, SELinux enforcing,
+`/opt/ctf` toolkit) on the voice hub next to the PBX, with the **dumper** for
+capture. Ladder: Recon → CTI → SRTP·SDES → SRTP·DTLS → Replay.
 
 ### Track B — Assumed breach (realistic)
 Student starts on the **attacker** box in the **corporate segment only**
@@ -94,7 +95,7 @@ the blue-team capstone (harden). Format `FLAG{...}`. Practice only — no points
 
 ## 6. Simulation engine (single file, `index.html`)
 
-A per-box virtual filesystem (`/home`, `/opt/ctf/tools`, `/etc`, `/var/log`, `/proc`),
+A per-box virtual filesystem (`/home`, `/opt/ctf`, `/etc`, `/var/log`, `/proc`),
 a real shell (ls cd cat grep find strings xxd head tail ps ss ip ifconfig id uname ping
 which man, pipes `|` and redirection `>`), cross-box `ssh`/`scp`, and the CTF toolkit
 (nmap, sipvicious, tshark, libsrtp, hashcat, sipexer, arpspoof, dtls-mitm) plus the
