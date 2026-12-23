@@ -25,6 +25,8 @@ h1{font-size:clamp(28px,6vw,52px);line-height:1.08;color:#eafcff;text-shadow:0 0
 @media(max-width:760px){.hero{grid-template-columns:1fr}}
 .term{font-size:13.5px;line-height:1.65;white-space:pre-wrap;min-height:230px}
 .term .p{color:var(--mag)} .term .c{color:var(--cyan)} .term .d{color:var(--dim)}
+.termlink{display:block;color:inherit;text-decoration:none;cursor:pointer}
+.termlink:hover,.termlink:focus-visible{border-color:var(--cyan);outline:none}
 .cursor{display:inline-block;width:9px;height:16px;background:var(--cyan);vertical-align:-3px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 .topo{font-size:12.5px;line-height:1.7;color:#b9d9e6;white-space:pre-wrap}
@@ -62,7 +64,7 @@ footer b{color:var(--mag)}
 </header>
 
 <section class="hero">
-  <div class="panel"><div class="term" id="term"></div></div>
+  <a class="panel termlink" href="practice/" aria-label="Open the browser practice range"><div class="term" id="term"></div></a>
   <div class="panel">
     <div class="topo"><b>ENGAGEMENT · TWO TRACKS</b>
 
@@ -176,7 +178,7 @@ const term=document.getElementById("term");
 const lines=[["p","attacker@lab:~$ "],["c","nmap 10.13.37.10"],["",""],["d","Host up. Nothing on the default scan. SIP speaks UDP — which flags? which port?"],["p","attacker@lab:~$ "],["c","svmap 10.13.37.0/24"],["",""],["d","10.13.37.10  something is answering on the voice net."],["p","attacker@lab:~$ "],["c","man nmap"],["",""],["d","Read the page. Pick your own flags. Five stages. The ghost is on 5060."]];
 let li=0;
 function typeLines(){
-  if(li>=lines.length){term.innerHTML+='\n<span class="p">attacker@lab:~$ </span><span class="cursor"></span>';return}
+  if(li>=lines.length){term.innerHTML+='\n<span class="p">attacker@lab:~$ </span><span class="cursor"></span>\n\n<span class="c">▶ Click to open the live shell</span>';return}
   const [cls,text]=lines[li++]; let i=0;
   const span=document.createElement("span"); span.className=cls; term.appendChild(span);
   const iv=setInterval(()=>{span.textContent=text.slice(0,++i); if(i>=text.length){clearInterval(iv); term.appendChild(document.createTextNode("\n")); setTimeout(typeLines,cls==="c"?420:160)}},cls==="c"?46:8);
