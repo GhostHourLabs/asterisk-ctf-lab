@@ -19,6 +19,10 @@ while IFS= read -r f; do
   python3 -m py_compile "$f" 2>/dev/null && echo "  ok   ${f#"$HERE"/}" || bad "${f#"$HERE"/} (python)"
 done < <(find "$HERE" -name '*.py')
 
+log "flag derivation tests"
+python3 "$HERE/setup/test_gen_flags.py" >/dev/null 2>&1 && echo "  ok   setup/test_gen_flags.py" \
+  || bad "setup/test_gen_flags.py (run it for details)"
+
 log "YAML + challenges.yaml consistency"
 python3 -I "$HERE/validate_ctfd.py" "$HERE" || bad "challenges/compose validation"
 

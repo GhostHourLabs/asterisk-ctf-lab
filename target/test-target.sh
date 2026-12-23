@@ -47,9 +47,9 @@ pjsip = wf["/opt/ctf/asterisk/pjsip.conf"]
 exts  = wf["/opt/ctf/asterisk/extensions.conf"]
 mgr   = wf["/opt/ctf/asterisk/manager.conf"]
 allflags = pjsip + exts + "".join(wf[p] for p in wf if "make-audio" in p)
-for fl in ["r3c0n_s1p_ua_b4nn3r","cti_4mi_us3r3v3nt","srtp_sd3s_k3y_1n_sdp",
-           "dtls_srtp_cr4ck3d_vi4_cr3ds","r3pl4y3d_s1p_m3ss4g3"]:
-    fails += chk(f"flag present: {fl}", fl in allflags)
+for slug in ["recon", "cti", "srtp_sdes", "srtp_dtls", "replay"]:
+    fails += chk(f"flag placeholder present: {slug}", f"@@CTF_FLAG:{slug}@@" in allflags)
+fails += chk("no literal flag in the source", not re.search(r"FLAG\{\w", allflags))
 fails += chk("SDES endpoint (media_encryption=sdes)", "media_encryption=sdes" in pjsip)
 fails += chk("DTLS endpoint (media_encryption=dtls)", "media_encryption=dtls" in pjsip)
 fails += chk("DTLS peer cert not verified out-of-band (MITM works)",
@@ -70,8 +70,9 @@ fi
 
 echo "== boot smoke test (provision mode, up to ${TIMEOUT}s) =="
 need qemu-system-x86_64; need qemu-img; ensure_dirs
+LAB_SECRET="$(gen_flags new-secret)"; export LAB_SECRET   # throwaway VM, throwaway flags
 OVERLAY="$(make_overlay target-test)"
-SEED="$(make_seed target "$YAML" target "$IP_TARGET" "$MAC_TARGET")"
+SEED="$(make_seed target "$YAML" target "$IP_TARGET" "$MAC_TARGET" provision)"
 SER="$IMG_DIR/target-test-serial.log"; : > "$SER"
 log "provisioning disposable VM; capturing serial -> $SER"
 # shellcheck disable=SC2046
@@ -89,7 +90,7 @@ for ((i=0; i<TIMEOUT; i+=5)); do
   kill -0 "$QPID" 2>/dev/null || { result=died; break; }
 done
 kill "$QPID" 2>/dev/null || true; wait "$QPID" 2>/dev/null || true
-rm -f "$OVERLAY"
+rm -f "$OVERLAY" "$SEED"
 echo "---- in-guest self-test ----"
 sed -n '/=== CTF target self-test/,/SELFTEST:/p' "$SER" || true
 case "$result" in

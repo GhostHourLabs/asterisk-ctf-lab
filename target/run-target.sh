@@ -8,6 +8,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 
 MODE="${1:-lab}"
 ensure_dirs
+[ "$MODE" != provision ] || prepare_flags target
 OVERLAY="$(make_overlay target)"
-SEED="$(make_seed target "$HERE/cloud-init-user-data.yaml" target "$IP_TARGET" "$MAC_TARGET")"
+SEED="$(make_seed target "$HERE/cloud-init-user-data.yaml" target "$IP_TARGET" "$MAC_TARGET" "$MODE")"
 launch target "$OVERLAY" "$SEED" "$MAC_TARGET" "$MODE"

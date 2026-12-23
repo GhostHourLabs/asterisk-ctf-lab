@@ -14,9 +14,17 @@
 #   verify               re-check provision self-tests from the serial logs
 #   audit                check the running VMs are sealed off from the host
 #                        and LAN (see docs/SECURITY.md)
+#   rotate               new flag secret: rebuild the target VM with new flags
+#                        (then reload the scoreboard: ctfd/run-ctfd.sh load)
+#   flags                print this lab's flags (INSTRUCTOR ONLY)
 #   clean                remove overlays, seeds, run state (keeps base image)
 #   all                  deps -> fetch -> validate -> provision -> verify -> up
 #                        (turnkey: ends with every VM running in lab mode)
+#
+# Flags are derived from a secret, never stored in this repo. Give your own with
+# --secret KEY, LAB_SECRET=KEY or a LAB_SECRET line in .env (gitignored);
+# otherwise a random one is generated and saved in .env. Prefer .env: command
+# lines end up in shell history. See docs/ANTI-AI.md.
 #
 # VMs are auto-discovered: any of {target,dumper,attacker} that has a
 # cloud-init-user-data.yaml here. Default order: target dumper attacker.
@@ -33,28 +41,6 @@ discover() {   # prints present VMs in canonical order
   done
 }
 pick() { if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else discover; fi; }
-
-# Resolve the cloud-init user-data for a VM. When LAB_INSTANCE_SEED is set, the
-# target's planted flags are rotated to per-instance values so a flag copied
-# from a classmate — or produced by an AI from someone else's writeup — does not
-# validate on this lab. Rotation is baked in at `provision` time; use the SAME
-# seed when loading CTFd (`CTF_COHORT_SEED=$LAB_INSTANCE_SEED ./run-ctfd.sh
-# rotate <id>`). Other VMs and the no-seed default are unchanged. See
-# docs/ANTI-AI.md.
-udata_for() {
-  local vm="$1" base="$ROOT/$vm/cloud-init-user-data.yaml"
-  if [ "$vm" = target ] && [ -n "${LAB_INSTANCE_SEED:-}" ]; then
-    ensure_dirs
-    local sed_script="$RUN_DIR/instance-flags.sed" out="$RUN_DIR/target.instance.user-data"
-    python3 -I "$ROOT/common/derive-flags.py" --seed "$LAB_INSTANCE_SEED" --sed >"$sed_script" \
-      || die "could not derive per-instance flags (need python3)"
-    sed -f "$sed_script" "$base" >"$out"
-    log "per-instance flags applied to target (anti-copy; docs/ANTI-AI.md)"
-    echo "$out"
-  else
-    echo "$base"
-  fi
-}
 
 # Provisioning compiles whisper.cpp on the attacker, which is the long pole;
 # give first boot plenty of head-room before declaring a timeout.
@@ -89,10 +75,13 @@ cmd_provision() {
   local vm overlay seed rc=0
   for vm in $(pick "$@"); do
     log "=== provisioning $vm ==="
+    if has_flags "$ROOT/$vm/cloud-init-user-data.yaml"; then prepare_flags "$vm"; fi
     overlay="$(make_overlay "$vm")"
-    seed="$(make_seed "$vm" "$(udata_for "$vm")" "$vm" "$(vm_ip "$vm")" "$(vm_mac "$vm")")"
+    seed="$(make_seed "$vm" "$ROOT/$vm/cloud-init-user-data.yaml" "$vm" "$(vm_ip "$vm")" "$(vm_mac "$vm")" provision)" \
+      || die "could not build the seed for $vm"
     launch_bg "$vm" "$overlay" "$seed" "$(vm_mac "$vm")" provision
     _wait_provision "$vm" || rc=1
+    rm -f "$seed"    # held the real flags; "up" builds a seed without them
     _report "$vm" || rc=1
   done
   return "$rc"
@@ -113,7 +102,7 @@ cmd_up() {
   for vm in $(pick "$@"); do
     vm_running "$vm" && { log "$vm already running (pid $(vm_pid "$vm"))"; continue; }
     overlay="$(make_overlay "$vm")"
-    seed="$(make_seed "$vm" "$(udata_for "$vm")" "$vm" "$(vm_ip "$vm")" "$(vm_mac "$vm")")"
+    seed="$(make_seed "$vm" "$ROOT/$vm/cloud-init-user-data.yaml" "$vm" "$(vm_ip "$vm")" "$(vm_mac "$vm")")"
     launch_bg "$vm" "$overlay" "$seed" "$(vm_mac "$vm")" lab
   done
   cmd_status
@@ -162,9 +151,33 @@ cmd_audit() {
   return "$rc"
 }
 
+# New secret -> new flags. The flags live on the target's disk, so that disk is
+# rebuilt; the dumper and attacker VMs (and any captures on them) are untouched.
+cmd_rotate() {
+  if [ -z "${LAB_SECRET:-}" ]; then LAB_SECRET="$(gen_flags new-secret)"; export LAB_SECRET; fi
+  gen_flags check || die "unusable secret; nothing was changed"
+  [ -f "$IMG_DIR/$(vm_base target)" ] || die "no base image yet; run: $0 fetch"
+  if [ "$(cat "$IMG_DIR/target.key-id" 2>/dev/null || true)" = "$(gen_flags key-id)" ]; then
+    warn "this is the secret already in use, so the flags will stay the same (unset LAB_SECRET for a new random one)"
+  fi
+  local was_up=0
+  if vm_running target; then was_up=1; vm_stop target; fi
+  save_secret
+  rm -f "$IMG_DIR/target.qcow2" "$IMG_DIR/target-seed.iso" "$IMG_DIR/target.key-id"
+  cmd_provision target || die "target rebuild failed; fix the problem above and run: $0 provision target"
+  if [ "$was_up" = 1 ]; then cmd_up target; fi
+  log "flags rotated. Now reload the scoreboard: (cd ctfd && ./run-ctfd.sh load)"
+}
+
+cmd_flags() {
+  resolve_secret
+  # shellcheck disable=SC2046
+  gen_flags show $(sed -n 's/^.*@@CTF_FLAG:\([a-z0-9_]*\)@@.*$/\1/p' "$ROOT/ctfd/setup/challenges.yaml")
+}
+
 cmd_clean() {
   local vm; for vm in $(discover); do vm_running "$vm" && vm_stop "$vm"; done
-  rm -f "$IMG_DIR"/{target,dumper,attacker}.qcow2 "$IMG_DIR"/*-seed.iso "$RUN_DIR"/* 2>/dev/null || true
+  rm -f "$IMG_DIR"/{target,dumper,attacker}.qcow2 "$IMG_DIR"/*-seed.iso "$IMG_DIR"/*.key-id "$RUN_DIR"/* 2>/dev/null || true
   log "removed overlays, seeds, run state (base image kept in $IMG_DIR)"
 }
 
@@ -178,12 +191,23 @@ cmd_all() {
 }
 
 main() {
+  local args=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --secret)   [ -n "${2:-}" ] || die "--secret needs a value"; LAB_SECRET="$2"; shift 2;;
+      --secret=*) LAB_SECRET="${1#--secret=}"; [ -n "$LAB_SECRET" ] || die "--secret needs a value"; shift;;
+      *)          args+=("$1"); shift;;
+    esac
+  done
+  [ -z "${LAB_SECRET:-}" ] || export LAB_SECRET
+  set -- ${args[@]+"${args[@]}"}
   local c="${1:-}"; shift || true
   case "$c" in
     deps) cmd_deps;; fetch) cmd_fetch;; validate) cmd_validate;;
     provision) cmd_provision "$@";; up) cmd_up "$@";; down) cmd_down "$@";;
-    status) cmd_status;; verify) cmd_verify;; audit) cmd_audit;; clean) cmd_clean;; all) cmd_all;;
-    ""|-h|--help|help) sed -n '2,23p' "$0";;
+    status) cmd_status;; verify) cmd_verify;; audit) cmd_audit;;
+    rotate) cmd_rotate;; flags) cmd_flags;; clean) cmd_clean;; all) cmd_all;;
+    ""|-h|--help|help) sed -n '2,31p' "$0";;
     *) die "unknown command: $c (try: $0 help)";;
   esac
 }

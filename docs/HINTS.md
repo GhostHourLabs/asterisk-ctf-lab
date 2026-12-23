@@ -72,6 +72,6 @@ Enforced by the **scoreboard** (`ctfd/`), not the VMs:
 - **CTFd** — native per-hint cost + per-account accounting.
 - **Self-registration disabled** — instructors provision accounts, so a hint
   penalty sticks to the real person and a "fresh account" dodge is impossible.
-- **Per-instance flag rotation** — a dumped answer key, a teammate's flag, or a
+- **Keyed, rotating flags** — a dumped answer key, a teammate's flag, or a
   flag an AI produced from someone else's writeup does not validate on your own
   lab. See [ANTI-AI.md](ANTI-AI.md).

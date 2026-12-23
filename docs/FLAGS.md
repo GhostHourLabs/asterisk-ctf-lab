@@ -47,7 +47,8 @@ keying. **Think about:**
 - Media has a direction. The flag audio is spoken by the party that *answered*
   the call, encrypted with the key *it* announced. Decrypting the wrong direction
   gives you noise. Work out which SDP, from which IP, carries the key you need.
-- The flag is **spoken** in the audio. Decryption gets you cleartext RTP; turning
+- The flag is **spoken** in the audio: 24 letters, each one A, T, G or C, read out
+  with the phonetic alphabet. Decryption gets you cleartext RTP; turning
   that into something you can hear, and reading the flag off it, is the rest of
   the stage.
 

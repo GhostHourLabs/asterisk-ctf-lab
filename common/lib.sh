@@ -189,12 +189,64 @@ expand_includes() {
     { print }' "$1"
 }
 
+# --------------------------------------------------------------------------
+# Flags. Sources hold only @@CTF_FLAG:<slug>@@ placeholders; the values are
+# derived from LAB_SECRET by ctfd/setup/gen_flags.py, which CTFd uses too.
+# --------------------------------------------------------------------------
+LAB_ENV_FILE="${LAB_ENV_FILE:-$LAB_COMMON_DIR/../.env}"
+gen_flags() { python3 -I "$LAB_COMMON_DIR/../ctfd/setup/gen_flags.py" "$@"; }
+
+has_flags() { grep -q '@@CTF_FLAG:' "$1"; }
+
+save_secret() {   # write LAB_SECRET to the gitignored .env, owner-only
+  local tmp; tmp="$(umask 077; mktemp "$LAB_ENV_FILE.XXXXXX")"
+  { grep -v '^LAB_SECRET=' "$LAB_ENV_FILE" 2>/dev/null || true
+    printf 'LAB_SECRET=%s\n' "$LAB_SECRET"; } >"$tmp"
+  mv "$tmp" "$LAB_ENV_FILE"
+}
+
+# Set and export LAB_SECRET: --secret / environment, else .env, else a new
+# random one, which is saved so later runs and CTFd agree on it.
+resolve_secret() {
+  need python3
+  if [ -z "${LAB_SECRET:-}" ] && [ -f "$LAB_ENV_FILE" ]; then
+    LAB_SECRET="$(sed -n 's/^LAB_SECRET=//p' "$LAB_ENV_FILE" | tail -n1)"
+  fi
+  if [ -z "${LAB_SECRET:-}" ]; then
+    LAB_SECRET="$(gen_flags new-secret)"; export LAB_SECRET
+    save_secret
+    log "generated a flag secret and saved it in $LAB_ENV_FILE (keep it private)"
+  fi
+  export LAB_SECRET
+  gen_flags check || die "unusable LAB_SECRET"
+}
+
+# Call before provisioning <vm>, in the main shell. Flags are planted on a disk's
+# FIRST boot only, so an existing overlay keeps its old flags whatever the secret
+# is now. Refuse that instead of letting CTFd reject every correct answer.
+prepare_flags() {
+  local name="$1" id mark="$IMG_DIR/$1.key-id"
+  resolve_secret
+  id="$(gen_flags key-id)"
+  if [ -f "$IMG_DIR/$name.qcow2" ] && [ "$(cat "$mark" 2>/dev/null || true)" != "$id" ]; then
+    die "$name's disk was built with a different flag secret. Rebuild it: ./lab.sh rotate (add --secret to choose the secret)"
+  fi
+  (umask 077; printf '%s\n' "$id" >"$mark")
+  # Keep a secret given by --secret or the environment: CTFd needs it later.
+  if ! grep -qxF "LAB_SECRET=$LAB_SECRET" "$LAB_ENV_FILE" 2>/dev/null; then
+    save_secret; log "flag secret saved in $LAB_ENV_FILE (keep it private)"
+  fi
+}
+
 # Build a NoCloud seed ISO from a user-data file + hostname/ip/mac.
 # Uses cloud-localds if present, else genisoimage/xorriso.
-# Usage: make_seed <name> <user-data-file> <hostname> <ip> <mac> -> prints seed path
+# Real flags go into the seed only for mode "provision". A lab-mode seed gets
+# neutral text: cloud-init has already run by then and does not read it again.
+# Usage: make_seed <name> <user-data-file> <hostname> <ip> <mac> [mode] -> prints seed path
 make_seed() {
-  local name="$1" udata="$2" host="$3" ip="$4" mac="$5"
+  local name="$1" udata="$2" host="$3" ip="$4" mac="$5" mode="${6:-lab}"
   local seed="$IMG_DIR/$name-seed.iso"
+  rm -f "$seed"
   local tmp; tmp="$(mktemp -d)"
 
   # network-config v2: static address on the lab nic, no gateway in lab mode.
@@ -218,7 +270,13 @@ EOF
 instance-id: $name
 local-hostname: $host
 EOF
-  expand_includes "$udata" >"$tmp/user-data" || die "could not inline shared files into $udata"
+  local fill=blank; [ "$mode" = provision ] && fill=render
+  expand_includes "$udata" >"$tmp/user-data.in" || die "could not inline shared files into $udata"
+  if has_flags "$tmp/user-data.in"; then
+    gen_flags "$fill" <"$tmp/user-data.in" >"$tmp/user-data" || die "could not fill in the flags for $name"
+  else
+    mv "$tmp/user-data.in" "$tmp/user-data"
+  fi
 
   if command -v cloud-localds >/dev/null 2>&1; then
     cloud-localds --network-config="$tmp/network-config" "$seed" "$tmp/user-data" "$tmp/meta-data"

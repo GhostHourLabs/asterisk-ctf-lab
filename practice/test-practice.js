@@ -18,13 +18,9 @@ const { chromium } = require('playwright');
 const BASE = process.env.BASE || 'http://127.0.0.1:8099';
 const URL = BASE.replace(/\/$/, '') + '/index.html';
 
-const F = {
-  recon:'FLAG{r3c0n_s1p_ua_b4nn3r}', cti:'FLAG{cti_4mi_us3r3v3nt}',
-  sdes:'FLAG{srtp_sd3s_k3y_1n_sdp}', dtls:'FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}',
-  replay:'FLAG{r3pl4y3d_s1p_m3ss4g3}', foothold:'FLAG{0ffice_rsupp0rt_d14g_rce}',
-  discovery:'FLAG{cl34rt3xt_cr3ds_1n_d3pl0y}', lateral:'FLAG{jump3d_t0_v01c30ps01}',
-  harden:'FLAG{ch41n_br0k3n_h4rd3n3d}',
-};
+// Demo-only flags, read from the same public data file the page uses.
+const F = Object.fromEntries(Object.entries(require('./lab-data.json').flags)
+  .map(([id, f]) => [id, Buffer.from(f.b64, 'base64').toString()]));
 const SDES_KEY = '7fK2v9QmR3cLp0wZ4sXr8TnB1dHgJ6uYeAoI5kQ2vM=';
 const CRED = 'Vo1ceOps!2024';
 

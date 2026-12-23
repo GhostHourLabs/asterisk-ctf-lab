@@ -8,11 +8,12 @@
 #   ./run-ctfd.sh logs [svc]         # tail logs
 #   ./run-ctfd.sh load               # (re)load challenges/flags/hints + config
 #   ./run-ctfd.sh users ROSTER.csv   # bulk-provision student accounts
-#   ./run-ctfd.sh rotate COHORT      # generate per-cohort rotated flags
 #   ./run-ctfd.sh analyzer up|down   # start/stop the local-model helper (ollama)
 #   ./run-ctfd.sh nuke               # stop AND delete data volumes (full reset)
 #
-# Reads secrets from ./.env (copy from .env.example first).
+# Reads secrets from ./.env (copy from .env.example first). LAB_SECRET, which the
+# flags are derived from, falls back to ../.env where lab.sh saves it. To rotate
+# the flags: ../lab.sh rotate, then ./run-ctfd.sh load.
 # =============================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -27,7 +28,13 @@ elif command -v docker-compose >/dev/null 2>&1; then DC=(docker-compose)
 else die "docker compose not found. Install Docker Engine + the compose plugin."; fi
 
 [ -f .env ] || die "no .env — run: cp .env.example .env  then edit the secrets."
+_env_secret="${LAB_SECRET:-}"
 set -a; . ./.env; set +a
+LAB_SECRET="${_env_secret:-${LAB_SECRET:-}}"
+if [ -z "$LAB_SECRET" ] && [ -f ../.env ]; then
+  LAB_SECRET="$(sed -n 's/^LAB_SECRET=//p' ../.env | tail -n1)"
+fi
+export LAB_SECRET
 : "${CTFD_URL:=http://127.0.0.1:8000}"
 
 # Pick a python with the deps, preferring a local venv.
@@ -69,6 +76,8 @@ cmd_load() {
   : "${CTFD_ADMIN_PASSWORD:?set CTFD_ADMIN_PASSWORD in .env}"
   local challenges="setup/challenges.yaml"
   if [ -n "${1:-}" ]; then challenges="$1"; fi
+  python3 -I setup/gen_flags.py check \
+    || die "flags need the lab's secret: run ../lab.sh first, or set LAB_SECRET in ctfd/.env"
   log "loading challenges/flags/hints from $challenges"
   "$(pybin)" -I setup/load.py \
     --url "$CTFD_URL" \
@@ -88,15 +97,6 @@ cmd_users() {
     --admin-user "${CTFD_ADMIN_USER:-admin}" \
     --admin-pass "$CTFD_ADMIN_PASSWORD" \
     --roster "$1" --credentials-out "$out"
-}
-
-cmd_rotate() {
-  [ -n "${1:-}" ] || die "usage: ./run-ctfd.sh rotate COHORT_LABEL"
-  ensure_pydeps
-  : "${CTF_COHORT_SEED:?set CTF_COHORT_SEED in .env for rotation}"
-  CTF_COHORT_SEED="$CTF_COHORT_SEED" "$(pybin)" -I setup/gen_flags.py \
-    --cohort "$1" --challenges setup/challenges.yaml --outdir setup
-  log "Then: ./run-ctfd.sh load setup/challenges.$1.yaml"
 }
 
 cmd_analyzer() {
@@ -123,9 +123,9 @@ main() {
   local c="${1:-}"; shift || true
   case "$c" in
     up) cmd_up;; down) cmd_down;; status) cmd_status;; logs) cmd_logs "$@";;
-    load) cmd_load "$@";; users) cmd_users "$@";; rotate) cmd_rotate "$@";;
+    load) cmd_load "$@";; users) cmd_users "$@";;
     analyzer) cmd_analyzer "$@";; nuke) cmd_nuke;;
-    ""|-h|--help|help) sed -n '2,24p' "$0";;
+    ""|-h|--help|help) sed -n '2,22p' "$0";;
     *) die "unknown command: $c (try: $0 help)";;
   esac
 }

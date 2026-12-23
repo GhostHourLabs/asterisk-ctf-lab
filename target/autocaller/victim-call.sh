@@ -19,7 +19,7 @@
 set -euo pipefail
 CONF_DIR="${BARESIP_CONF:-/etc/ctf-baresip}"
 WHICH="${1:-both}"
-CALL_SECS=25   # 700/701 play the flag twice (~12s) then the dialplan hangs up
+CALL_SECS=60   # long enough to hear the whole flag (~25s per reading) twice
 
 dial() {  # dial <ext>
   echo "[victim-call] dialing $1@10.13.37.10"

@@ -61,7 +61,8 @@ write_files:
   # ===========================================================================
   # Asterisk configs are staged under /opt/ctf/asterisk and copied into
   # /etc/asterisk by runcmd AFTER the package install, to avoid dpkg conffile
-  # races. Flag values are inline (edit here + ctfd/setup/challenges.yaml to change them).
+  # races. @@CTF_FLAG:<slug>@@ placeholders are replaced with real flags when the
+  # provision seed is built (common/lib.sh); no flag value is stored here.
   # ===========================================================================
 
   # ---- SIP / PJSIP ---------------------------------------------------------
@@ -72,7 +73,7 @@ write_files:
       [global]
       type=global
       ; Stage 1 (recon): flag leaked in the User-Agent on every SIP response.
-      user_agent=Asterisk PBX FLAG{r3c0n_s1p_ua_b4nn3r}
+      user_agent=Asterisk PBX @@CTF_FLAG:recon@@
       endpoint_identifier_order=username,ip
 
       [transport-udp]
@@ -268,7 +269,7 @@ write_files:
       ; every connected AMI client over cleartext TCP/5038.
       [cti-beacon]
       exten => s,1,NoOp(CTI beacon)
-       same => n,UserEvent(CtfSignal,Stage: CTI,Flag: FLAG{cti_4mi_us3r3v3nt})
+       same => n,UserEvent(CtfSignal,Stage: CTI,Flag: @@CTF_FLAG:cti@@)
        same => n,Hangup()
 
       ; Stage replay (bonus): a SIP MESSAGE body "UNLOCK" is answered with the
@@ -276,7 +277,7 @@ write_files:
       [messages-in]
       exten => _.,1,NoOp(MESSAGE body=${MESSAGE(body)} from=${MESSAGE(from)})
        same => n,GotoIf($["${MESSAGE(body)}" = "UNLOCK"]?unlock:deny)
-       same => n(unlock),Set(MESSAGE(body)=FLAG{r3pl4y3d_s1p_m3ss4g3})
+       same => n(unlock),Set(MESSAGE(body)=@@CTF_FLAG:replay@@)
        ; MESSAGE(from) is like "<sip:120@host>;tag=..." which MessageSend cannot
        ; route (it parses "<sip" as an unknown tech). Extract the endpoint user
        ; and reply via the pjsip technology to the registered contact.
@@ -408,10 +409,13 @@ write_files:
         python3 - "$1" <<'PY'
       import sys
       s=sys.argv[1]
-      names={'{':'open brace','}':'close brace','_':'underscore','-':'dash',
-             '0':'zero','1':'one','2':'two','3':'three','4':'four','5':'five',
-             '6':'six','7':'seven','8':'eight','9':'nine'}
-      print(', '.join(names[c] if c in names else (c.upper() if c.isalpha() else c) for c in s))
+      # Flags are DNA bases. T, G and C rhyme and blur together at 8 kHz, so say
+      # the bases with the phonetic alphabet, pausing after every fourth one.
+      names={'A':'alpha','T':'tango','G':'golf','C':'charlie'}
+      body=s[s.find('{')+1:s.rfind('}')]
+      words=[names[c] for c in body]
+      groups=[' '.join(words[i:i+4]) for i in range(0,len(words),4)]
+      print('flag, open brace, ' + ', '.join(groups) + ', close brace')
       PY
       }
       gen() {  # gen <text> <basename>  -> writes <basename>.wav and .ulaw to every sounds dir
@@ -424,8 +428,8 @@ write_files:
         done
         rm -f "$tmp"
       }
-      gen "The S D E S flag is. $(spell 'FLAG{srtp_sd3s_k3y_1n_sdp}'). I repeat. $(spell 'FLAG{srtp_sd3s_k3y_1n_sdp}')." flag_sdes
-      gen "The D T L S flag is. $(spell 'FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}'). I repeat. $(spell 'FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}')." flag_dtls
+      gen "The S D E S flag is. $(spell '@@CTF_FLAG:srtp_sdes@@'). I repeat. $(spell '@@CTF_FLAG:srtp_sdes@@')." flag_sdes
+      gen "The D T L S flag is. $(spell '@@CTF_FLAG:srtp_dtls@@'). I repeat. $(spell '@@CTF_FLAG:srtp_dtls@@')." flag_dtls
       gen "This line is not encrypted. There is no flag here." decoy
       for d in "${SOUND_DIRS[@]}"; do chown -R asterisk:asterisk "$d" 2>/dev/null || true; done
 

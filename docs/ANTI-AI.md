@@ -53,43 +53,56 @@ recovered flag could be shared), and the richest spoiler — the full solve reci
 
 ---
 
-## Measure 1 — Per-instance flag rotation *(implemented)*
+## Measure 1 — Keyed, rotating DNA flags *(implemented)*
 
-Every planted flag is now rotated to a per-instance value derived from a secret
-seed, so a flag that is correct on one lab is wrong on another. A flag an AI
-generated from a public writeup, or one a classmate recovered, does not validate
-on your own build.
+No flag value is stored in this repository. The sources only hold placeholders
+(`@@CTF_FLAG:recon@@` and so on), and the real flags are computed from a secret
+that only the instructor has:
 
-- `common/derive-flags.py` derives `FLAG{...}` → `FLAG{..._<hmac6>}` with
-  `HMAC-SHA256(seed, slug)`.
-- `lab.sh` bakes the rotated flags into the **target** at `provision` time when
-  `LAB_INSTANCE_SEED` is set (other VMs and the no-seed default are unchanged, so
-  existing validation and tests are untouched).
-- `ctfd/setup/gen_flags.py` derives the *same* values for CTFd from the same
-  seed, so what is planted and what CTFd expects always match.
+1. `HMAC-SHA256(LAB_SECRET, stage)` gives a keyed value per stage. Without the
+   secret it cannot be computed, and a flag does not reveal the secret or the
+   other flags.
+2. That value is written as DNA, two bits per base (00=A, 01=T, 10=G, 11=C), and
+   the first 24 bases are kept (48 bits).
+3. The strand is mutated: every 5th base is complemented (A/T, G/C) and every 8th
+   base undergoes a transition (A/G, T/C). A base that is both gets both.
 
-**Use it (per student, or per cohort):**
+The result looks like `FLAG{...}` with 24 letters from A, T, G and C. On the
+encrypted calls the bases are read with the phonetic alphabet (alpha, tango,
+golf, charlie), because T, G and C sound alike on a phone line.
+
+**What protects the flags is the secret in step 1.** Steps 2 and 3 are a
+reversible encoding with public rules. They give the flags their look and add no
+secrecy.
+
+`ctfd/setup/gen_flags.py` is the only implementation. The target build and the
+scoreboard loader both call it, so planted and expected flags always match.
 
 ```bash
-# one secret seed per student/cohort — keep it private
-export LAB_INSTANCE_SEED="alice-2026-$(openssl rand -hex 8)"
+./lab.sh all                       # first run makes a random secret, saved in .env
+./lab.sh all --secret "$KEY"       # or bring your own (20+ random characters)
+cd ctfd && ./run-ctfd.sh up        # reads the same secret from ../.env
 
-# build their target with rotated flags
-LAB_INSTANCE_SEED="$LAB_INSTANCE_SEED" ./lab.sh all
+./lab.sh rotate                    # new secret: rebuilds the target VM only
+cd ctfd && ./run-ctfd.sh load      # then load the new flags into the scoreboard
 
-# load CTFd with the matching flags (same seed)
-cd ctfd
-CTF_COHORT_SEED="$LAB_INSTANCE_SEED" ./run-ctfd.sh rotate alice
-./run-ctfd.sh load setup/challenges.alice.yaml
+./lab.sh flags                     # instructor: print the current flags
 ```
 
-Because stage 3/4 flags are *spoken in audio the student decrypts*, rotation here
-means: to get this lab's stage-3 flag you must decrypt **this lab's** call. There
-is no shared answer for an AI to know.
+If CTFd runs on another machine, put the same `LAB_SECRET` in its `ctfd/.env`.
+Use a new secret per class. One CTFd instance holds one secret at a time.
 
-> Default (no `LAB_INSTANCE_SEED`) keeps the static flags in `target/FLAGS.md`,
-> so nothing breaks if you don't opt in. For a class, opting in is the
-> recommended default.
+**Limits to know about:**
+
+- Whoever has the secret can compute every flag. A student who runs `./lab.sh all`
+  on their own machine has it in `.env`, so for a graded run the instructor should
+  build and host the VMs.
+- A running target must contain its own flags, and CTFd keeps them in its
+  database. Someone who controls the host can read both. The seed image holds
+  flags only while the target is being provisioned and is deleted afterwards.
+- The secret must be random. The method is public, so a guessable secret can be
+  found offline from a single flag.
+- Old flag values remain in git history. They match no lab built this way.
 
 ## Measure 2 — Proof-of-work on your own capture *(recommended; pattern below)*
 
@@ -107,8 +120,8 @@ a static answer. The clean pattern that keeps grading server-free:
 > Ship a small verifier the student runs locally (on the attacker box). It checks
 > the submitted artifact by *using* it — e.g. the SDES key only "works" if it
 > actually decrypts the captured stream — and on success emits a token bound to
-> the instance seed, `HMAC(LAB_INSTANCE_SEED, "stage3-checkpoint")`. CTFd holds
-> that token (it knows the seed) as the checkpoint flag. The token is
+> the lab secret, `HMAC(LAB_SECRET, "stage3-checkpoint")`. CTFd holds
+> that token (it knows the secret) as the checkpoint flag. The token is
 > per-instance, needs a working recovery to be emitted, and does not transfer to
 > another student's lab.
 
@@ -127,26 +140,14 @@ text is still copyable once shown). We keep the existing prerequisite chain
 
 ---
 
-## The biggest remaining hole: the answer key is in a public repo
+## The answer key stays out of the repository
 
-`target/FLAGS.md` (every flag, credential and full solve path) and the planted
-values in `target/cloud-init-user-data.yaml` live in this repository. **If the
-repo is public, that file is the complete solution — an AI or a student can read
-it directly, and rotation does not hide the *method*.** This defeats every
-measure above far more cheaply than prompting an AI.
+The instructor answer key is kept privately and no flag value is committed;
+`common/validate.sh` fails if a literal flag shows up in the sources. The planted
+credentials in `target/cloud-init-user-data.yaml` are still public, because the
+lab cannot be built without them, so a reader of the repo can learn the *method*.
+They still have to run it to get a flag.
 
-Recommended, in priority order:
-
-1. **Keep the scored lab's repo private**, or move `target/FLAGS.md` and the
-   planted-value configs into a private instructor-only location and ship
-   students only the stripped docs + tooling. This is the single highest-impact
-   change and costs nothing technically.
-2. **Always run a class with `LAB_INSTANCE_SEED` set** (Measure 1), so even a
-   leaked answer key gives wrong flags for each student's build.
-3. Treat the browser practice range (`practice/`) as unscored practice only (it
-   already is): its data is necessarily client-side, so it can be read, and its
-   flags are not the scored ones.
-
-> Decision needed from GhostHourSec: should the scored lab's repository be made
-> private (or the answer key split out)? Rotation is in place either way, but the
-> public answer key is the thing most worth closing.
+Treat the browser practice range (`practice/`) as unscored practice only. All of
+its data is client-side and can be read. Its flags are fixed, start with
+`FLAG{DEMO_`, and are never valid on the scoreboard.

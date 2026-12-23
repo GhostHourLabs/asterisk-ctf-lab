@@ -2,8 +2,9 @@
 # Authoritative challenge / flag / hint definitions for the Asterisk PBX CTF.
 #
 # This is the single source of truth loaded into CTFd by setup/load.py.
-#   - Flag VALUES mirror target/cloud-init-user-data.yaml. Keep in sync
-#     with the target VM build, or use gen_flags.py to rotate both from one seed.
+#   - Flag values are NOT stored here. @@CTF_FLAG:<slug>@@ is filled in at load
+#     time from LAB_SECRET (gen_flags.py); the target VM build uses the same
+#     placeholders and the same secret, so both sides match.
 #   - Hint ladders mirror target/HINTS.md (least -> most revealing). Each hint
 #     has a point COST and a prerequisite on the previous hint, so a student
 #     must spend the cheaper hints before the revealing ones.
@@ -54,7 +55,7 @@ challenges:
       The flag is leaked in a SIP response header.
 
       Tools on the attacker box: `nmap --script sip-methods`, `svmap`, `sngrep`.
-    flag: "FLAG{r3c0n_s1p_ua_b4nn3r}"
+    flag: "@@CTF_FLAG:recon@@"
     # ~20% of 10 per hint -> 2 each
     hints:
       - content: "The PBX answers SIP on UDP/5060. What does it tell you about itself in *every* response? (think headers)"
@@ -73,7 +74,7 @@ challenges:
       Asterisk exposes a computer-telephony management interface in the clear.
       Get onto it (or sniff it from the dumper) and watch the events — a beacon
       carries the flag.
-    flag: "FLAG{cti_4mi_us3r3v3nt}"
+    flag: "@@CTF_FLAG:cti@@"
     # ~20% of 20 per hint -> 4 each
     hints:
       - content: "There's a second management service on a well-known Asterisk TCP port."
@@ -96,7 +97,7 @@ challenges:
       media, and listen: the flag is spoken in the audio.
 
       Tools: `sip-summary.sh`, `srtp-crack.sh`, `extract-media.sh`.
-    flag: "FLAG{srtp_sd3s_k3y_1n_sdp}"
+    flag: "@@CTF_FLAG:srtp_sdes@@"
     # ~25% of 30 per hint -> ~7 each
     hints:
       - content: "The 'secure' call to 700 is encrypted — but how was the key exchanged?"
@@ -121,7 +122,7 @@ challenges:
 
       Tools: `sngrep`, ARP-spoof (arpspoof/ettercap/scapy), the DTLS-MITM proxy,
       `hashcat -m 11400` (SIP-auth pivot). See HINTS.md ladder.
-    flag: "FLAG{dtls_srtp_cr4ck3d_vi4_cr3ds}"
+    flag: "@@CTF_FLAG:srtp_dtls@@"
     # keep it hard: ~15% of 50 per hint -> ~7-8 each
     hints:
       - content: "The 701 call is DTLS-SRTP: the key is inside the handshake (ECDHE/forward secrecy), so passive sniffing and brute force are out. Attack the trust, not the crypto."
@@ -148,7 +149,7 @@ challenges:
       replayed. Do it, and read the reply.
 
       Tools: `sngrep`/capture, `sipexer`, `rtp-replay.py`.
-    flag: "FLAG{r3pl4y3d_s1p_m3ss4g3}"
+    flag: "@@CTF_FLAG:replay@@"
     # ~25% of 20 per hint -> 5 each
     hints:
       - content: "One SIP method here triggers a response when its body is a magic word."

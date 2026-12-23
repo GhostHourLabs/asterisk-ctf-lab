@@ -193,7 +193,7 @@ write_files:
       set -euo pipefail
       CONF_DIR="${BARESIP_CONF:-/etc/ctf-baresip}"
       WHICH="${1:-both}"
-      CALL_SECS=25   # 700/701 play the flag twice then the dialplan hangs up
+      CALL_SECS=60   # long enough to hear the whole flag (~25s per reading) twice
       # Both accounts share the same domain, so baresip's /dial would always pick
       # the FIRST registered account regardless of extension -- dialing 701 (a
       # DTLS extension) from the SDES account 120 lands in the wrong context and

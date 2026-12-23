@@ -8,7 +8,8 @@ For each cloud-init-user-data.yaml under ROOT:
   - `#@ctf-include common/<file>` lines are expanded exactly as make_seed does
   - every VM carries the sandbox firewall (nftables pkg, ruleset, unit, check,
     enabled as the FIRST runcmd step, sandbox check in the self-test)
-and that common/lib.sh keeps lab mode isolated (loopback-pinned socket hub;
+that no flag value is committed and the target plants exactly the flags CTFd
+scores, and that common/lib.sh keeps lab mode isolated (loopback-pinned socket hub;
 no user/tap/bridge networking outside the one-off provision NIC).
 Exit non-zero on any failure.
 """
@@ -100,7 +101,33 @@ def check_isolation():
     if rc == 0:
         print("  ok   lab-mode isolation: loopback-pinned hub, no user/tap/bridge, seccomp on")
 
+def check_flags():
+    """Only placeholders in the sources; both sides must use the same slugs."""
+    global rc
+    ok = True
+    literal = re.compile(r"FLAG\{(?!__redacted__)\w{6,}\}")
+    # practice/ is the unscored browser demo: its flags are public by nature.
+    skip = {".git", ".venv", "practice", "images", "run"}
+    for base, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in skip]
+        for name in files:
+            path = os.path.join(base, name)
+            with open(path, errors="ignore") as fh:
+                for n, line in enumerate(fh, 1):
+                    if literal.search(line):
+                        print(f"  FAIL {os.path.relpath(path, root)}:{n}: literal flag committed"); rc = 1; ok = False
+    def slugs(rel):
+        with open(os.path.join(root, rel)) as fh:
+            return set(re.findall(r"@@CTF_FLAG:([a-z0-9_]+)@@", fh.read()))
+    planted = slugs("target/cloud-init-user-data.yaml")
+    scored = slugs("ctfd/setup/challenges.yaml")
+    if planted != scored or not planted:
+        print(f"  FAIL flags: planted {sorted(planted)} != scored {sorted(scored)}"); rc = 1; ok = False
+    if ok:
+        print(f"  ok   flags: no literal values; {len(planted)} placeholders planted and scored")
+
 check_isolation()
+check_flags()
 
 for f in sorted(glob.glob(os.path.join(root, "**", "cloud-init-user-data.yaml"), recursive=True)):
     rel = os.path.relpath(f, root)

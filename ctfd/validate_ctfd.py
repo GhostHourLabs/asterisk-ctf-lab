@@ -3,7 +3,8 @@
 
 Checks:
   - docker-compose.yml and analyzer compose parse as YAML and define services.
-  - challenges.yaml: each challenge has a unique slug/name, exactly one flag, a
+  - challenges.yaml: each challenge has a unique slug/name, a flag placeholder
+    (never a literal flag), a
     dynamic score triple (initial>=minimum, decay>0), ordered hints with costs,
     and that self-registration is disabled (the anti-farming control).
 Exit non-zero on any failure.
@@ -65,8 +66,8 @@ for ch in chs:
     if ch.get("name") in names:
         fail(f"duplicate challenge name: {ch.get('name')}")
     names.add(ch.get("name"))
-    if not ch.get("flag"):
-        fail(f"{slug}: no flag")
+    if ch.get("flag") != f"@@CTF_FLAG:{slug}@@":
+        fail(f"{slug}: flag must be the placeholder @@CTF_FLAG:{slug}@@, never a real value")
     init = ch.get("initial", ch.get("value"))
     mini = ch.get("minimum")
     decay = ch.get("decay")
