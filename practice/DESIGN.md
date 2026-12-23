@@ -28,9 +28,9 @@ in the top bar; progress is shared where stages overlap, keyed by flag id).
 
 ### Track A — Voice foothold (core / direct)
 The classic five stages, unchanged. Student starts on the **attacker** box — a
-hardened **AlmaLinux 9** operations host (`[ctf@attacker ~]$`, SELinux enforcing,
-`/opt/ctf` toolkit) on the voice hub next to the PBX, with the **dumper** for
-capture. Ladder: Recon → CTI → SRTP·SDES → SRTP·DTLS → Replay.
+hardened **Debian 12** operations host (`ctf@attacker:~$`, `/opt/ctf` toolkit,
+sandbox firewall) matching the real QEMU VM, on the voice hub next to the PBX,
+with the **dumper** for capture. Ladder: Recon → CTI → SRTP·SDES → SRTP·DTLS → Replay.
 
 ### Track B — Assumed breach (realistic)
 Student starts on the **attacker** box in the **corporate segment only**

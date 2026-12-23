@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GhostHourLabs — Asterisk PBX CTF (browser lab)</title>
-<meta name="claude:search" content="GhostHourSec / GhostHourLabs browser lab: a realistic, Nite-Team-4-style terminal that behaves like a hardened AlmaLinux 9 operations box — real virtual filesystem (ls, cd, cat, grep, find, strings, ps, ss, ip), SELinux, /opt/ctf toolkit. Two tracks against an Asterisk PBX: a direct voice-net foothold and an assumed-breach chain, each ending in flags. No walkthrough — you read man pages and work it out. Dark cybersecurity console with a cryptic landing splash and draggable windows. Practice only; the scored event runs on the real QEMU lab.">
+<meta name="claude:search" content="GhostHourSec / GhostHourLabs browser lab: a realistic, Nite-Team-4-style terminal that behaves like a hardened Debian 12 operations box — real virtual filesystem (ls, cd, cat, grep, find, strings, ps, ss, ip), /opt/ctf toolkit. Two tracks against an Asterisk PBX: a direct voice-net foothold and an assumed-breach chain, each ending in flags. No walkthrough — you read man pages and work it out. Dark cybersecurity console with a cryptic landing splash and draggable windows. Practice only; the scored event runs on the real QEMU lab.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <style>
   /* Palette + type are the GhostHourSec hub's (ghosthourlabs.github.io) — keep in sync. */
@@ -331,14 +331,15 @@ const A={ box:'attacker', mode:null, track:null, ami:{}, rsup:{}, hop:[],
   harden:{rsupportd:false,cred:false,dtls:false} };
 
 const BOXUSER={attacker:'ctf',dumper:'ctf',office01:'support',voiceops01:'voipadmin'};
-const almaBox=b=>!!(SPEC[b]&&SPEC[b].selinux);
+// The lab VMs are hardened Debian 12 boxes; office01 is the odd-one-out workstation.
+const labVM=b=>b!=='office01';
 function hostColor(b){return b==='dumper'?'var(--cyan)':b==='office01'?'var(--amber)':b==='voiceops01'?'var(--violet)':'var(--mag)';}
 
 /* =================== virtual filesystem =================== */
 const F=(c,x)=>({t:'f',c:(c==null?'':c),x:!!x});           // file
 const D=(ch)=>({t:'d',ch:ch||{}});                          // dir
-const BIN=['bash','sh','cat','ls','cd','pwd','cp','mv','rm','mkdir','touch','echo','grep','find','file','strings','xxd','hexdump','head','tail','less','more','nano','vi','sort','uniq','wc','cut','awk','sed','chmod','chown','ps','top','kill','ss','netstat','ip','ifconfig','ping','ssh','scp','sshpass','nc','ncat','curl','wget','python3','whoami','id','uname','env','export','history','which','man','sudo','su','systemctl','passwd','mount','df','date','clear','getenforce','sestatus','dnf','rpm','firewall-cmd'];
-// Real offensive binaries (from dnf/apt) live in /usr/bin, exactly as on the VM.
+const BIN=['bash','sh','cat','ls','cd','pwd','cp','mv','rm','mkdir','touch','echo','grep','find','file','strings','xxd','hexdump','head','tail','less','more','nano','vi','sort','uniq','wc','cut','awk','sed','chmod','chown','ps','top','kill','ss','netstat','ip','ifconfig','ping','ssh','scp','sshpass','nc','ncat','curl','wget','python3','whoami','id','uname','env','export','history','which','man','sudo','su','systemctl','passwd','mount','df','date','clear','apt','apt-get','aptitude','dpkg','nft','aa-status'];
+// Real offensive binaries (from apt) live in /usr/bin, exactly as on the VM.
 const TOOLBIN=['nmap','tcpdump','tshark','text2pcap','sngrep','sox','john','hashcat','openssl','sipexer','svmap','svwar','svcrack','arpspoof','sip-tester','sipp'];
 function binDir(){const ch={};BIN.concat(TOOLBIN).forEach(b=>ch[b]=F('#!/bin/elf '+b,true));return ch;}
 const b64d=s=>{try{return atob(s)}catch(e){return''}};
@@ -393,20 +394,19 @@ function ctfDir(extra){
 }
 
 const SPEC={
-  attacker:  {mac:'52:54:00:13:37:30',distro:'AlmaLinux 9.5 (Teal Serval)',selinux:true,
-              uname:'Linux attacker 5.14.0-503.11.1.el9_5.x86_64 #1 SMP PREEMPT_DYNAMIC Wed Nov 6 10:12:44 EST 2024 x86_64 x86_64 x86_64 GNU/Linux'},
-  dumper:    {ip:'10.13.37.20',mac:'52:54:00:13:37:20',distro:'AlmaLinux 9.5 (Teal Serval)',selinux:true,
-              uname:'Linux dumper 5.14.0-503.11.1.el9_5.x86_64 #1 SMP PREEMPT_DYNAMIC Wed Nov 6 10:12:44 EST 2024 x86_64 x86_64 x86_64 GNU/Linux'},
+  attacker:  {mac:'52:54:00:13:37:30',distro:'Debian GNU/Linux 12 (bookworm)',
+              uname:'Linux attacker 6.1.0-18-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 (2024-02-01) x86_64 GNU/Linux'},
+  dumper:    {ip:'10.13.37.20',mac:'52:54:00:13:37:20',distro:'Debian GNU/Linux 12 (bookworm)',
+              uname:'Linux dumper 6.1.0-18-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 (2024-02-01) x86_64 GNU/Linux'},
   office01:  {ip:'10.13.20.15',mac:'52:54:00:13:20:15',distro:'Ubuntu 22.04.3 LTS',
               uname:'Linux office01 5.15.0-91-generic #101-Ubuntu SMP x86_64 GNU/Linux'},
-  voiceops01:{ip:'10.13.20.9',ip2:'10.13.37.9',mac:'52:54:00:13:20:09',mac2:'52:54:00:13:37:09',distro:'AlmaLinux 9.5 (Teal Serval)',selinux:true,
-              uname:'Linux voiceops01 5.14.0-503.11.1.el9_5.x86_64 #1 SMP PREEMPT_DYNAMIC Wed Nov 6 10:12:44 EST 2024 x86_64 x86_64 x86_64 GNU/Linux'}
+  voiceops01:{ip:'10.13.20.9',ip2:'10.13.37.9',mac:'52:54:00:13:20:09',mac2:'52:54:00:13:37:09',distro:'Debian GNU/Linux 12 (bookworm)',
+              uname:'Linux voiceops01 6.1.0-18-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 (2024-02-01) x86_64 GNU/Linux'}
 };
 /* /etc/os-release contents per box */
 function osRelease(box){ const sp=SPEC[box];
-  if(almaBox(box)) return 'NAME="AlmaLinux"\nVERSION="9.5 (Teal Serval)"\nID="almalinux"\nID_LIKE="rhel centos fedora"\nVERSION_ID="9.5"\nPLATFORM_ID="platform:el9"\nPRETTY_NAME="'+sp.distro+'"\nANSI_COLOR="0;34"\nCPE_NAME="cpe:/o:almalinux:almalinux:9::baseos"\nHOME_URL="https://almalinux.org/"\n';
   if(box==='office01') return 'PRETTY_NAME="'+sp.distro+'"\nNAME="Ubuntu"\nVERSION_ID="22.04"\nVERSION="22.04.3 LTS (Jammy Jellyfish)"\nID=ubuntu\nID_LIKE=debian\n';
-  return 'PRETTY_NAME="'+sp.distro+'"\nNAME="Debian GNU/Linux"\nVERSION_ID="12"\nID=debian\n';
+  return 'PRETTY_NAME="'+sp.distro+'"\nNAME="Debian GNU/Linux"\nVERSION_ID="12"\nVERSION="12 (bookworm)"\nVERSION_CODENAME=bookworm\nID=debian\nHOME_URL="https://www.debian.org/"\n';
 }
 
 function etcHosts(box,track){
@@ -426,9 +426,9 @@ function toolkitHome(box,track){
   const engJump='GhostHourSec // voice-ops jumphost\n==================================\nDual-homed: this box bridges the corporate and voice segments.\nFrom here the voice side and the PBX are reachable. Manage the PBX with: pbxctl\n';
   const eng = box==='attacker'&&track==='breach' ? engAttacker : box==='voiceops01' ? engJump : engVoice;
   return D({
-    '.bashrc':F('# ~/.bashrc  — source global definitions\n[ -f /etc/bashrc ] && . /etc/bashrc\nexport PATH=/opt/ctf:/opt/ctf/mitm:$PATH\nexport PS1="[\\u@\\h \\W]\\$ "\nalias ll="ls -la"\nalias la="ls -A"\n'),
-    '.bash_profile':F('# ~/.bash_profile\n[ -f ~/.bashrc ] && . ~/.bashrc\n'),
-    '.bash_history':F('id\nuname -a\ngetenforce\nip a\ncat /etc/hosts\nls /opt/ctf\n'),
+    '.bashrc':F('# ~/.bashrc  (Debian)\nexport PATH=/opt/ctf:/opt/ctf/mitm:$PATH\nexport PS1="\\u@\\h:\\w\\$ "\nalias ll="ls -la"\nalias la="ls -A"\n'),
+    '.profile':F('# ~/.profile\n[ -f ~/.bashrc ] && . ~/.bashrc\n'),
+    '.bash_history':F('id\nuname -a\nip a\ncat /etc/hosts\nls /opt/ctf\n'),
     'engagement.txt':F(eng),
     'captures':D({}),
     'loot':D({})
@@ -446,22 +446,20 @@ function makeFS(box,track){
     '.bash_history':F('ls\ncat Documents/welcome.txt\n')
   });
 
-  const alma=almaBox(box);
+  const hardened=labVM(box);
   const etc=D({
     hostname:F(box+'\n'),
     hosts:F(etcHosts(box,track)),
     'os-release':F(osRelease(box)),
     'resolv.conf':F('# isolated lab — no upstream DNS\n'),
-    issue:F(alma?'\\S\nKernel \\r on an \\m\n\nAuthorized lab use only. All activity on this host may be recorded.\n':'Debian GNU/Linux 12 \\n \\l\n'),
+    issue:F(box==='office01'?'Ubuntu 22.04.3 LTS \\n \\l\n':'Debian GNU/Linux 12 \\n \\l\n\nAuthorized lab use only. All activity on this host may be recorded.\n'),
     passwd:F('root:x:0:0:root:/root:/bin/bash\n'+user+':x:1000:1000:'+user+':/home/'+user+':/bin/bash\n'+(box==='office01'?'voipsvc:x:1001:1001:,,,:/home/voipsvc:/usr/sbin/nologin\n':'')),
     network:D({ interfaces:F('auto eth0\niface eth0 inet static\n  address '+ip+'\n  netmask 255.255.255.0\n') })
   });
-  if(alma){
-    const rel='AlmaLinux release 9.5 (Teal Serval)\n';
-    etc.ch['redhat-release']=F(rel); etc.ch['almalinux-release']=F(rel); etc.ch['system-release']=F(rel);
-    etc.ch.selinux=D({ config:F('# SELinux policy for this host.\nSELINUX=enforcing\nSELINUXTYPE=targeted\n') });
-    etc.ch.bashrc=F('# /etc/bashrc — system-wide, RHEL-style prompt\n[ "$PS1" ] && PS1="[\\u@\\h \\W]\\$ "\n');
-    etc.ch.ctf=D({ 'sandbox.nft':F('# default-deny ruleset: lab segments only, no host / LAN / internet\ntable inet ctf_sandbox { chain input { type filter hook input priority 0; policy drop; } }\n') });
+  if(box!=='office01'){ etc.ch['debian_version']=F('12.5\n'); }
+  if(hardened){
+    etc.ch.ctf=D({ 'sandbox.nft':F('# default-deny ruleset: lab segments only, no host / LAN / internet\ntable inet ctf_sandbox {\n  chain input { type filter hook input priority 0; policy drop; }\n  chain forward { type filter hook forward priority 0; policy drop; }\n}\n') });
+    etc.ch.nftables=D({ 'ctf-sandbox.nft':F('include "/etc/ctf/sandbox.nft"\n') });
   }
 
   const root=D({
@@ -566,11 +564,11 @@ const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[
 function out(html,cls){const d=document.createElement('div');d.className='line'+(cls?' '+cls:'');d.innerHTML=html;term.appendChild(d);term.scrollTop=term.scrollHeight;}
 function shortPath(){ const h=env().HOME, p=CWD[A.box]; return p===h?'~':(p.startsWith(h+'/')?'~'+p.slice(h.length):p); }
 function uAt(){ return (BOXUSER[A.box]||A.box)+'@'+A.box; }
-function echoCmd(line){ out('<span class="d">[</span><span style="color:'+hostColor(A.box)+'">'+uAt()+'</span><span class="d"> '+esc(shortPath())+']$</span> '+esc(line)); }
+function echoCmd(line){ out('<span style="color:'+hostColor(A.box)+'">'+uAt()+'</span><span class="d">:'+esc(shortPath())+'$</span> '+esc(line)); }
 function setPS1(){ const col=hostColor(A.box);
   if(A.mode==='ami'){ ps1.innerHTML='<span class="mode">ami</span> <span style="color:'+col+'">'+A.box+'</span><span class="path">&gt;</span>'; }
   else if(A.mode==='rsupport'){ ps1.innerHTML='<span class="mode">rsupport</span><span class="path"> &gt;</span>'; }
-  else ps1.innerHTML='<span class="path">[</span><span style="color:'+col+'">'+uAt()+'</span><span class="path"> '+esc(shortPath())+']$</span>'; }
+  else ps1.innerHTML='<span style="color:'+col+'">'+uAt()+'</span><span class="path">:'+esc(shortPath())+'$</span>'; }
 async function sha256(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 
 let HIST=[],hp=0;
@@ -695,7 +693,7 @@ C.ls=(a,io)=>{ const flags=a.filter(x=>x[0]==='-').join(''); const paths=a.filte
     if(targets.length>1&&ti<targets.length-1)io.write(''); });
 };
 function fmtLong(name,node){ const dir=node.t==='d'; const x=node.x; const perm=(dir?'drwxr-xr-x':(x?'-rwxr-xr-x':'-rw-r--r--')); const sz=dir?4096:(node.c?node.c.length:0); const nm=dir?name+'/':name; const u=BOXUSER[A.box]||A.box;
-  return perm+'. 1 '+u+' '+u+String(sz).padStart(7)+' Dec  9 20:14 '+nm; }
+  return perm+' 1 '+u+' '+u+String(sz).padStart(7)+' Dec  9 20:14 '+nm; }
 C.cat=(a,io)=>{ if(!a.length){ (io.stdin||[]).forEach(l=>io.write(l)); return; }
   a.forEach(t=>{ const abs=normPath(t); const n=getNode(abs); if(!n){io.write('cat: '+t+': No such file or directory','r');return;} if(n.t==='d'){io.write('cat: '+t+': Is a directory','r');return;}
     if(isBinary(abs)){io.write('cat: '+t+': binary file — try: strings '+t+' | grep crypto   (or tshark -r '+t+')','a');return;}
@@ -727,27 +725,26 @@ C.mv=(a,io)=>{ const f=a.filter(x=>x[0]!=='-'); if(f.length<2){io.write('usage: 
 C.echo=(a,io)=>io.write(a.join(' '));
 C.clear=()=>{term.innerHTML='';};
 C.whoami=(a,io)=>io.write(BOXUSER[A.box]||A.box);
-C.id=(a,io)=>{ const u=BOXUSER[A.box]||A.box; const extra=A.box==='office01'?'':(almaBox(A.box)?',10(wheel)':',27(sudo)'); const ctx=almaBox(A.box)?' context=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023':'';
-  io.write('uid=1000('+u+') gid=1000('+u+') groups=1000('+u+')'+extra+ctx); };
+C.id=(a,io)=>{ const u=BOXUSER[A.box]||A.box; const extra=A.box==='office01'?'':',27(sudo)';
+  io.write('uid=1000('+u+') gid=1000('+u+') groups=1000('+u+')'+extra); };
 C.uname=(a,io)=>{ io.write(a.includes('-a')?fs().uname:(a.includes('-r')?fs().uname.split(' ')[2]:'Linux')); };
 C.hostname=(a,io)=>io.write(A.box);
-/* --- AlmaLinux 9 / hardened-box dressing --- */
-C.getenforce=(a,io)=>{ if(almaBox(A.box))io.write('Enforcing'); else io.write('-bash: getenforce: command not found','r'); };
-C.sestatus=(a,io)=>{ if(!almaBox(A.box)){io.write('-bash: sestatus: command not found','r');return;}
-  io.write('SELinux status:                 enabled'); io.write('SELinuxfs mount:                /sys/fs/selinux'); io.write('SELinux root directory:         /etc/selinux');
-  io.write('Loaded policy name:             targeted'); io.write('Current mode:                   enforcing'); io.write('Mode from config file:          enforcing');
-  io.write('Policy MLS status:              enabled'); io.write('Policy deny_unknown status:     allowed'); io.write('Max kernel policy version:      33'); };
-C.dnf=(a,io)=>{ if(!almaBox(A.box)){io.write('-bash: dnf: command not found','r');return;}
-  const s=a.join(' ');
-  if(/^(list|info|repolist)/.test(s)){io.write('repo id            repo name','d');io.write('baselib            AlmaLinux 9 - BaseOS   (local mirror)','d');io.write('appstream          AlmaLinux 9 - AppStream (local mirror)','d');return;}
-  io.write('Updating Subscription Management repositories.','d'); io.write('This host is on an isolated lab network — no upstream repos reachable.','a'); io.write('Nothing to do.','d'); io.write('Complete!','d'); };
+/* --- Debian 12 / hardened-box dressing --- */
+C.apt=(a,io)=>{ const s=a.join(' ');
+  if(/^(list|policy)/.test(s)){io.write('Listing...','d');io.write('(package cache; this host is isolated — no upstream mirrors)','d');return;}
+  if(/^(update|upgrade|install|full-upgrade)/.test(s)){io.write('Reading package lists... Done','d');io.write('Err: the lab network has no upstream Debian mirror (isolated).','a');io.write('E: Some index files failed to download.','r');return;}
+  io.write('apt 2.6.1 (amd64) — usage: apt [update|list|policy|install ...]','d'); };
+C['apt-get']=C.apt; C.aptitude=C.apt; C.dpkg=(a,io)=>{ const m=a.join(' ').match(/-l\s+(\S+)/); if(m){io.write('ii  '+m[1]+'  (installed)','d');return;} io.write('dpkg: use -l <pkg> to query','d'); };
+C.dnf=(a,io)=>{ io.write('-bash: dnf: command not found','r'); io.write('(this is Debian — package manager is apt)','d'); };
 C.yum=C.dnf;
-C.rpm=(a,io)=>{ const s=a.join(' '); const m=s.match(/-q\w*\s+(\S+)/); if(!m){io.write('usage: rpm -q <package>','d');return;}
-  const p=m[1]; const known={nmap:'nmap-7.92-3.el9.x86_64',wireshark:'wireshark-cli-3.4.10-2.el9.x86_64',tshark:'wireshark-cli-3.4.10-2.el9.x86_64',hashcat:'hashcat-6.2.6-1.el9.x86_64',john:'john-1.9.0-6.el9.x86_64',openssl:'openssl-3.2.2-6.el9.x86_64',nftables:'nftables-1.0.4-12.el9.x86_64',sngrep:'sngrep-1.8.1-1.el9.x86_64'};
-  io.write(known[p]|| 'package '+p+' is not installed',known[p]?'':'r'); };
-C.apt=(a,io)=>{ io.write('-bash: apt: command not found','r'); io.write('(this is AlmaLinux — package manager is dnf)','d'); };
-C['firewall-cmd']=(a,io)=>{ if(a.includes('--state')){io.write('running');return;} if(a.includes('--get-default-zone')){io.write('drop');return;}
-  io.write('drop (active)'); io.write('  target: DROP'); io.write('  interfaces: eth0'); io.write('  (default-deny; only the isolated lab segment is permitted)','d'); };
+C.getenforce=(a,io)=>io.write('-bash: getenforce: command not found','r');
+C.sestatus=(a,io)=>io.write('-bash: sestatus: command not found','r');
+C.rpm=(a,io)=>io.write('-bash: rpm: command not found','r');
+C['aa-status']=(a,io)=>{ if(!labVM(A.box)){io.write('apparmor module is not loaded.','d');return;}
+  io.write('apparmor module is loaded.'); io.write('profiles are loaded. profiles are in enforce mode.'); io.write('   /usr/sbin/sshd'); io.write('   qemu-bridge-helper'); io.write('0 profiles are in complain mode.'); };
+C.nft=(a,io)=>{ if(/list ruleset|list table/.test(a.join(' '))){
+    io.write('table inet ctf_sandbox {'); io.write('\tchain input { type filter hook input priority 0; policy drop; }'); io.write('\tchain forward { type filter hook forward priority 0; policy drop; }'); io.write('}'); io.write('(default-deny; only the isolated lab segment is permitted)','d'); return; }
+  io.write('usage: nft list ruleset','d'); };
 C.env=(a,io)=>{ Object.entries(env()).forEach(([k,v])=>io.write(k+'='+v)); };
 C.export=(a,io)=>{ a.forEach(kv=>{const m=kv.match(/^(\w+)=(.*)$/);if(m)env()[m[1]]=m[2];}); };
 C.printenv=(a,io)=>{ if(a[0])io.write(env()[a[0]]||''); else C.env(a,io); };
@@ -787,7 +784,7 @@ C.ping=(a,io)=>{ const h=a.find(x=>x[0]!=='-'); if(!h){io.write('usage: ping <ho
 C.sudo=(a,io)=>{ if(!a.length){io.write('usage: sudo <command>','d');return;} run(a.join(' ')); };
 C.man=(a,io)=>{ const t=a[0]||''; const d=manText(t); if(d){io.write(d[0],'d');io.write('docs: '+d[1],'c');} else if(C[t]){io.write(t+': shell builtin / coreutil. Use --help conventions; this is a simulated box.','d');} else io.write('No manual entry for '+t,'r'); };
 C.help=(a,io)=>{ io.write('This is a simulated box, not a walkthrough.','m');
-  io.write('shell: ls cd pwd cat head tail grep find file strings xxd mkdir touch rm cp mv echo env export history which ps ss ip ifconfig id uname getenforce ping clear','d');
+  io.write('shell: ls cd pwd cat head tail grep find file strings xxd mkdir touch rm cp mv echo env export history which ps ss ip ifconfig id uname ping clear','d');
   if(getNode('/opt/ctf'))io.write('toolkit: /opt/ctf  (read a script, or: man <tool>)','d');
   else io.write('(no offensive toolkit on this host — enumerate it, loot it, and move on)','d');
   if(A.track==='breach'){ io.write('breach: enumerate the office segment, find a way onto a workstation, loot it, and reach the voice side.','d');
@@ -818,10 +815,9 @@ C.ssh=(a,io)=>{ const t=a[a.length-1]; if(!t){io.write('usage: ssh [user@]host',
     A.ownedJump=true;
   }
   A.hop.push(A.box); A.box=target; if(!CWD[target])CWD[target]=ENV[target].HOME; setPS1();
-  if(almaBox(target)){ io.write('Authorized lab use only. All activity on this host may be recorded.','d'); }
+  if(labVM(target)){ io.write('Authorized lab use only. All activity on this host may be recorded.','d'); }
   io.write(fs().distro+'  —  '+fs().uname.split(' ')[2]+(target==='voiceops01'?'  (dual-homed jumphost)':'  (isolated lab)'),'d');
   io.write('Last login: Tue Dec  9 20:14:02 2026 from '+(ENV[A.hop[A.hop.length-1]]?ENV[A.hop[A.hop.length-1]].HOSTNAME:'console'),'d');
-  if(almaBox(target))io.write('SELinux: Enforcing','d');
   if(target==='voiceops01'){ const motd=getNodeB('voiceops01','/etc/motd'); if(motd){io.write(''); motd.c.replace(/\n$/,'').split('\n').forEach(l=>io.write(l, /ops note/.test(l)?'a':'d')); } }
 };
 
@@ -968,7 +964,7 @@ async function run(raw){
 
 /* =================== UI =================== */
 const BRIEF={
-  voice:'<p>Hardened <b class="c">AlmaLinux 9</b> operations host on an isolated hub, with a capture box alongside and one target to find. Real shell — <b>cd</b>, <b>ls</b>, <b>cat</b>, <b>grep</b>, pipes. Toolkit in <b>/opt/ctf</b>. No walkthrough; <b class="g">man &lt;tool&gt;</b> points at real docs.</p>',
+  voice:'<p>Hardened <b class="c">Debian 12</b> operations host on an isolated hub, with a capture box alongside and one target to find. Real shell — <b>cd</b>, <b>ls</b>, <b>cat</b>, <b>grep</b>, pipes. Toolkit in <b>/opt/ctf</b>. No walkthrough; <b class="g">man &lt;tool&gt;</b> points at real docs.</p>',
   breach:'<p>Assumed breach: you hold a foothold in the <b class="a">corporate segment</b> only; the voice side is not reachable yet. Work your way onto a workstation, loot it, reach the voice side, then the PBX — and finish by putting on the blue hat and closing the chain. No walkthrough; <b class="g">man &lt;tool&gt;</b> and the logs are your guide.</p>'
 };
 function renderBrief(){ document.getElementById('briefbody').innerHTML=BRIEF[A.track]||BRIEF.voice; document.getElementById('briefTitle').textContent=A.track==='breach'?'Engagement · assumed breach':'Engagement · voice foothold'; }
@@ -1004,7 +1000,7 @@ function applyTrack(track){ if(!DATA)return false; OBJ=LADDERS[track]; initBoxes
 function bootBanner(){
   out('<span class="m">GhostHourSec // Labs</span> — Asterisk PBX CTF · browser practice range ('+(A.track==='breach'?'assumed-breach track':'voice-foothold track')+')','b');
   out('Authorized lab use only. All activity on this host may be recorded.','d');
-  out('<span class="c">AlmaLinux 9.5</span> (hardened · CIS baseline) — SELinux: <span class="g">Enforcing</span>','d');
+  out('<span class="c">Debian GNU/Linux 12</span> (bookworm · hardened) — sandbox firewall active','d');
   if(A.track==='breach'){
     out('You hold a foothold in the corporate segment only. The voice side is NOT reachable yet.','d');
     out('Enumerate the office, find a way in, loot what you land on, reach the voice side, then the PBX — and close the chain at the end.','d');
