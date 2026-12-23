@@ -6,7 +6,7 @@
 <title>Asterisk PBX CTF — GhostHourSec // Labs</title>
 <meta name="description" content="Red-team VoIP capture-the-flag against a deliberately vulnerable Asterisk PBX. A GhostHourSec lab.">
 <meta property="og:title" content="Asterisk PBX CTF — GhostHourSec // Labs">
-<meta property="og:description" content="Recon SIP, own AMI, crack SRTP twice, replay a signed message. Authorized educational lab only.">
+<meta property="og:description" content="Recon, exploitation, traffic analysis, crypto and replay against a live phone system. Authorized educational lab only.">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <style>
 :root{--cyan:#00e5ff;--mag:#ff3cc8;--bg:#05060f;--panel:#0b0e1e;--line:#1c2a4a;--txt:#d7f6ff;--dim:#7fa3b8}
@@ -25,6 +25,8 @@ h1{font-size:clamp(28px,6vw,52px);line-height:1.08;color:#eafcff;text-shadow:0 0
 @media(max-width:760px){.hero{grid-template-columns:1fr}}
 .term{font-size:13.5px;line-height:1.65;white-space:pre-wrap;min-height:230px}
 .term .p{color:var(--mag)} .term .c{color:var(--cyan)} .term .d{color:var(--dim)}
+.termlink{display:block;color:inherit;text-decoration:none;cursor:pointer}
+.termlink:hover,.termlink:focus-visible{border-color:var(--cyan);outline:none}
 .cursor{display:inline-block;width:9px;height:16px;background:var(--cyan);vertical-align:-3px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 .topo{font-size:12.5px;line-height:1.7;color:#b9d9e6;white-space:pre-wrap}
@@ -58,27 +60,26 @@ footer b{color:var(--mag)}
 <header>
   <div class="kicker">GhostHourSec // Labs · VoIP Red Team</div>
   <h1 id="headline" class="glitch">Asterisk PBX CTF</h1>
-  <p class="sub">The PBX at <b>10.13.37.10</b> answers SIP in the clear. <b>Show me your skills.</b></p>
+  <p class="sub">Somewhere on the voice net a PBX talks too much. <b>Show me your skills.</b></p>
 </header>
 
 <section class="hero">
-  <div class="panel"><div class="term" id="term"></div></div>
+  <a class="panel termlink" href="practice/" aria-label="Open the browser practice range"><div class="term" id="term"></div></a>
   <div class="panel">
     <div class="topo"><b>ENGAGEMENT · TWO TRACKS</b>
 
-<b>Voice foothold</b> — you start on the voice hub next
-to the PBX (attacker .30, dumper .20) and go straight
-for the VoIP tradecraft. The classic five stages.
+<b>Voice foothold</b> — you start next to the phone
+system and go straight for the VoIP tradecraft.
+The classic five stages.
 
-<b>Assumed breach</b> — you start in the corporate net
-(10.13.20.0/24) only. Pop office01, loot a credential,
-pivot to the voiceops01 jumphost, then run the voice
-attack — and harden the chain as the blue team.
+<b>Assumed breach</b> — you start with nothing but a
+seat in the corporate network. Get a foothold, find
+your way across to the voice side, run the voice
+attack — then harden the chain as the blue team.
 
-Recon SIP, decrypt the SDES call, crack the DTLS-SRTP
-call, own the AMI, replay a signed MESSAGE.
+Your briefing is waiting on the box. Addresses,
+services and weaknesses are yours to find.
 
-Extensions: 120/121 (auth) · 700 (SDES) · 701 (DTLS)
 Flags: <b>FLAG{...}</b> — the browser range uses the same values as the scored lab (verified by SHA-256); points are only awarded on the real QEMU lab + CTFd.</div>
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
       <a class="enter" href="practice/">▶ Browser practice range</a>
@@ -93,20 +94,20 @@ Flags: <b>FLAG{...}</b> — the browser range uses the same values as the scored
   <div class="card">
     <div><span class="tag">Breach 1 · Initial access</span><span class="pts">30 p</span></div>
     <h3>Pop office01</h3>
-    <p>A workstation on 10.13.20.0/24 runs a "RemoteSupport" agent on tcp/7070. Its PING/DIAG host field is handed to a shell unsanitised — classic command injection (CWE-78). Turn it into an interactive shell.</p>
-    <div class="hint"><span class="tech">raw TCP · port 7070 · OS command injection</span><br>Talk to the service by hand, then abuse the host field. <b>man rsupportd</b> · <b>man nc</b></div>
+    <p>A workstation in the office runs something its owner has forgotten about. Find it, understand what it does with what you send it, and turn that into a shell.</p>
+    <div class="hint"><span class="tech">exploitation · untrusted input</span><br>Talk to it by hand before you attack it. What happens to your input on the other side? <b>man nc</b></div>
   </div>
   <div class="card">
     <div><span class="tag">Breach 2 · Discovery</span><span class="pts">20 p</span></div>
     <h3>Loot the box</h3>
-    <p>Enumerate office01 as the service account. An internal provisioning script hardcodes the voice-ops jumphost password in cleartext — the kind of secret that should never sit on a workstation.</p>
-    <div class="hint"><span class="tech">post-exploitation enumeration · cleartext secret</span><br>Walk the filesystem the service account can read. Deploy and provisioning scripts are where secrets go to hide.</div>
+    <p>You are in, with a low-privileged account. Look around: someone took a shortcut here that opens a door somewhere else.</p>
+    <div class="hint"><span class="tech">post-exploitation · enumeration</span><br>What can this account read that it should not? Think about how admins automate their work.</div>
   </div>
   <div class="card">
     <div><span class="tag">Breach 3 · Lateral</span><span class="pts">30 p</span></div>
     <h3>Pivot to voiceops01</h3>
-    <p>Reuse the looted password to SSH to the dual-homed voice-ops jumphost (office 10.13.20.9 / voice 10.13.37.9). From there — and only from there — the PBX and the capture box are reachable.</p>
-    <div class="hint"><span class="tech">credential reuse · dual-homed pivot</span><br>A password looted on one host is a key to the next. <b>man sshpass</b> · <b>man ssh</b></div>
+    <p>The voice side cannot be reached from where you stand, but one machine can see both worlds. Use what you found to get there.</p>
+    <div class="hint"><span class="tech">lateral movement</span><br>People reuse things. So can you. <b>man ssh</b></div>
   </div>
 </div>
 
@@ -116,43 +117,43 @@ Flags: <b>FLAG{...}</b> — the browser range uses the same values as the scored
   <div class="card">
     <div><span class="tag">Stage 1 · Recon</span><span class="pts">10 p</span></div>
     <h3>Recon &amp; enumerate</h3>
-    <p>The PBX answers SIP on UDP/5060 in the clear. Fingerprint the service and read what it tells you about itself — the flag is leaked in a SIP response header.</p>
-    <div class="hint"><span class="tech">SIP · UDP/5060 · service fingerprinting</span><br>A default scan won't see it. Find the right flags yourself. <b>man nmap</b> · <b>man svmap</b></div>
+    <p>Find the phone system and get it to introduce itself. It says more than it should.</p>
+    <div class="hint"><span class="tech">recon · service fingerprinting</span><br>A default scan will miss it. Ask yourself what the scan is not looking at. <b>man nmap</b></div>
   </div>
   <div class="card">
     <div><span class="tag">Stage 2 · CTI</span><span class="pts">20 p</span></div>
-    <h3>Own AMI</h3>
-    <p>Asterisk exposes a computer-telephony management interface in the clear on TCP/5038. Log into it — or sniff it from the dumper — and watch the events: a recurring UserEvent beacon carries the flag.</p>
-    <div class="hint"><span class="tech">AMI · cleartext TCP/5038 · line protocol</span><br>Speak the protocol by hand, or read it off the wire. <b>man nc</b> · <b>man tshark</b></div>
+    <h3>Own the control channel</h3>
+    <p>Phone systems are often run by other software. Find the channel used for that, get access to it, and pay attention to what goes past.</p>
+    <div class="hint"><span class="tech">exploitation · traffic analysis</span><br>There is more than one way in: ask it directly, or listen to someone who already does. <b>man tshark</b></div>
   </div>
   <div class="card">
-    <div><span class="tag">Stage 3 · SRTP easy</span><span class="pts">30 p</span></div>
-    <h3>Decrypt SDES call</h3>
-    <p>A "secure" call is placed to extension 700. It is SRTP — but the keying was done with SDES. Capture the call, recover the key, decrypt the media, and listen: the flag is spoken in the audio.</p>
-    <div class="hint"><span class="tech">SRTP · SDES keying · ext 700</span><br>SDES puts the key somewhere it shouldn't be — find it, decrypt, decode to audio. <b>man tshark</b> · <b>man srtp-decrypt</b> · <b>man rtp-extract</b> · <b>man transcribe</b></div>
+    <div><span class="tag">Stage 3 · Crypto easy</span><span class="pts">30 p</span></div>
+    <h3>Decrypt the first call</h3>
+    <p>An encrypted call is placed on a schedule. The encryption is sound; the way it was set up is not. Recover the audio and listen for the flag.</p>
+    <div class="hint"><span class="tech">traffic analysis · crypto</span><br>Both ends must agree on a secret before they talk. How did they do it, and who else could hear? <b>man tshark</b></div>
   </div>
   <div class="card">
-    <div><span class="tag">Stage 4 · SRTP hard</span><span class="pts">50 p</span></div>
-    <h3>Crack DTLS-SRTP</h3>
-    <p>A second secure call goes to extension 701 — DTLS-SRTP, forward secrecy, no planted key leak. Passive sniffing will NOT work. Attack it like a real adversary: get on-path, tamper with the trust anchor carried in cleartext SIP, and terminate the handshake yourself — or crack ext 121's SIP digest and register as 121.</p>
-    <div class="hint"><span class="tech">DTLS-SRTP · ext 701 · active MITM (passive fails)</span><br>Trust rides in a cleartext SDP line — what if you rewrite it? <b>man arpspoof</b> · <b>man dtls-mitm</b> · <b>man hashcat</b></div>
+    <div><span class="tag">Stage 4 · Crypto hard</span><span class="pts">50 p</span></div>
+    <h3>Crack the second call</h3>
+    <p>Same idea, done properly this time. What worked on the first call will not work here, and just listening is not enough. There is more than one way through.</p>
+    <div class="hint"><span class="tech">crypto · active attack</span><br>How does each side know who it is talking to? Attack the trust, not the cipher.</div>
   </div>
   <div class="card">
     <div><span class="tag">Stage 5 · Bonus</span><span class="pts">20 p</span></div>
-    <h3>SIP replay</h3>
-    <p>The PBX signs its SIP MESSAGEs with a shared key — but the digest covers only part of the message. Capture a signed MESSAGE, work out what the signature does not cover, and forge one the PBX will accept.</p>
-    <div class="hint"><span class="tech">SIP MESSAGE · keyed digest · signature scope</span><br>Capture a signed request, then ask: which fields does the HMAC actually protect? <b>man tshark</b> · <b>man sipexer</b></div>
+    <h3>Replay the message</h3>
+    <p>The PBX only acts on messages it believes are genuine. Capture one, work out why it is trusted, and get the PBX to accept yours.</p>
+    <div class="hint"><span class="tech">replay · message integrity</span><br>Genuine is not the same as untouched. What exactly is being checked?</div>
   </div>
   <div class="card">
     <div><span class="tag">Blue · Break the chain</span><span class="pts">40 p</span></div>
     <h3>Harden it (assumed breach)</h3>
-    <p>Now defend. The attack left three indicators — in the support agent log, the jumphost auth log, and the PBX config. Read them, then apply the matching control on the right host: stop the vulnerable agent, rotate the leaked credential, and turn on DTLS fingerprint verification. Then watch the chain stop working.</p>
-    <div class="hint"><span class="tech">blue team · three indicators, three controls</span><br>One fix per host — the man pages tell you the knobs. <b>man systemctl</b> · <b>man passwd</b> · <b>man pbxctl</b> · <b>man harden</b></div>
+    <p>Now defend. Your attack left traces along the way. Find them, decide what each one tells you, and close the hole behind it. Then watch the chain stop working.</p>
+    <div class="hint"><span class="tech">blue team · detection &amp; hardening</span><br>Walk your own path backwards, one host at a time. <b>man harden</b></div>
   </div>
   <div class="card">
     <div><span class="tag">Scored run</span><span class="pts">CTFd</span></div>
     <h3>The real lab</h3>
-    <p>Three QEMU VMs on an isolated hub — target, dumper, attacker — scored by CTFd with dynamic decay and paid hints. Flags for stages 3–4 are spoken in real audio. Clone it, follow the README, and bleed.</p>
+    <p>Three QEMU VMs on an isolated hub — target, dumper, attacker — scored by CTFd with dynamic decay and paid hints. Some flags have to be heard, not read. Clone it, follow the README, and bleed.</p>
     <div class="hint"><span class="tech">isolated QEMU hub · CTFd scoring</span><br>Get it from <a class="back" href="https://github.com/GhostHourLabs/asterisk-ctf-lab">GitHub</a> and read the README to stand it up.</div>
   </div>
 </div>
@@ -173,10 +174,10 @@ Flags: <b>FLAG{...}</b> — the browser range uses the same values as the scored
 </div>
 <script>
 const term=document.getElementById("term");
-const lines=[["p","attacker@lab:~$ "],["c","nmap 10.13.37.10"],["",""],["d","Host up. Nothing on the default scan. SIP speaks UDP — which flags? which port?"],["p","attacker@lab:~$ "],["c","svmap 10.13.37.0/24"],["",""],["d","10.13.37.10  something is answering on the voice net."],["p","attacker@lab:~$ "],["c","man nmap"],["",""],["d","Read the page. Pick your own flags. Five stages. The ghost is on 5060."]];
+const lines=[["p","attacker@lab:~$ "],["c","cat ~/engagement.txt"],["",""],["d","Two ways in. Nobody hands you a map."],["p","attacker@lab:~$ "],["c","man nmap"],["",""],["d","The default scan does not see everything. Work out why."],["p","attacker@lab:~$ "],["c","ls /opt/ctf/tools"],["",""],["d","Tools, not answers. Read the pages. The ghost is listening."]];
 let li=0;
 function typeLines(){
-  if(li>=lines.length){term.innerHTML+='\n<span class="p">attacker@lab:~$ </span><span class="cursor"></span>';return}
+  if(li>=lines.length){term.innerHTML+='\n<span class="p">attacker@lab:~$ </span><span class="cursor"></span>\n\n<span class="c">▶ Click to open the live shell</span>';return}
   const [cls,text]=lines[li++]; let i=0;
   const span=document.createElement("span"); span.className=cls; term.appendChild(span);
   const iv=setInterval(()=>{span.textContent=text.slice(0,++i); if(i>=text.length){clearInterval(iv); term.appendChild(document.createTextNode("\n")); setTimeout(typeLines,cls==="c"?420:160)}},cls==="c"?46:8);
