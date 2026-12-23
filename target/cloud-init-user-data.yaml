@@ -61,7 +61,7 @@ write_files:
   # ===========================================================================
   # Asterisk configs are staged under /opt/ctf/asterisk and copied into
   # /etc/asterisk by runcmd AFTER the package install, to avoid dpkg conffile
-  # races. Flag values are inline (edit here + target/FLAGS.md to change them).
+  # races. Flag values are inline (edit here + ctfd/setup/challenges.yaml to change them).
   # ===========================================================================
 
   # ---- SIP / PJSIP ---------------------------------------------------------
