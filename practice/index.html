@@ -54,6 +54,7 @@
   #trackpick .tracks{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:860px;width:100%}
   @media (max-width:720px){#trackpick .tracks{grid-template-columns:1fr}}
   .trackcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;text-align:left;cursor:pointer;transition:.15s;display:flex;flex-direction:column;gap:10px}
+  .trackcard:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
   .trackcard:hover{border-color:var(--cyan);box-shadow:0 0 20px rgba(0,229,255,.18)}
   .trackcard .diff{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mag);border:1px solid rgba(255,60,200,.5);border-radius:20px;padding:2px 9px;align-self:flex-start}
   .trackcard h3{font-family:var(--mono);color:var(--txt);font-size:19px;margin:2px 0}
@@ -140,9 +141,13 @@
 
   #mobilenote{display:none}
   @media (max-width:760px){
-    #dock{display:none}#desktop{left:0;overflow:auto;padding-top:46px}
+    #dock{display:none}#desktop{left:0;overflow:auto}
     .window{position:static!important;width:auto!important;height:auto!important;margin:10px;box-shadow:none}
-    .winbody{flex-direction:column}.brief{width:auto;border-right:0;border-bottom:1px solid var(--line)}
+    /* terminal first, with its own scroll area, so the prompt never leaves the screen */
+    .winbody{flex-direction:column}.brief{order:2;width:auto;border-right:0;border-top:1px solid var(--line)}
+    .term-wrap{flex:none;height:62vh;height:62dvh}
+    #cmd{font-size:16px;min-width:0} /* below 16px iOS zooms the page on focus */
+    #topbar{overflow-x:auto}
     .window#win-scoreboard,.window#win-manual{display:none}
     #mobilenote{display:block;font-family:var(--mono);font-size:11px;color:var(--amber);padding:10px 14px}
     #trackpick .tracks{grid-template-columns:1fr}
@@ -167,14 +172,14 @@
   <h2 class="glitch">Choose your operation</h2>
   <div class="sub">Same five voice flags, two ways in. You can switch tracks any time (<span style="color:var(--cyan)">◳ track</span> in the top bar). Progress is shared where the stages overlap.</div>
   <div class="tracks">
-    <div class="trackcard" onclick="chooseTrack('voice')">
+    <div class="trackcard" role="button" tabindex="0" data-track="voice" onclick="chooseTrack('voice')">
       <span class="diff">Core · direct</span>
       <h3>Voice foothold</h3>
       <p>You already sit on the voice segment next to the PBX. Straight into the VoIP tradecraft — recon, CTI, SRTP two ways, replay. The classic five stages.</p>
       <div class="chain">attacker ─▶ PBX (10.13.37.10)</div>
       <div class="go">Enter voice track →</div>
     </div>
-    <div class="trackcard" onclick="chooseTrack('breach')">
+    <div class="trackcard" role="button" tabindex="0" data-track="breach" onclick="chooseTrack('breach')">
       <span class="diff">Realistic · assumed breach</span>
       <h3>Assumed breach</h3>
       <p>You have a toehold in the corporate network only. Pop an office workstation, loot a credential, pivot to the voice-ops jumphost, then run the voice attack — and finish by putting on the blue hat and breaking the chain.</p>
@@ -951,6 +956,7 @@ async function runStage(tokens, stdin, isLast){
   return {buf: capture?io.buf:null};
 }
 async function run(raw){
+  if(!DATA){ if(S.track)startTrack(S.track); return; }
   const line=raw.replace(/\s+$/,'');
   if(A.mode==='ami'){ amiLine(raw); return; }
   if(A.mode==='rsupport'){ rsupLine(raw); return; }
@@ -977,9 +983,16 @@ function updateChips(){ const done=OBJ.filter(o=>S.solved[o.id]).length; documen
 let z=10; const HOME={left:'26px',top:'22px'};
 function focusWin(id){ document.querySelectorAll('.window').forEach(w=>w.classList.remove('focused')); const w=document.getElementById('win-'+id); if(w){w.classList.add('focused');w.style.zIndex=++z;} }
 function dockSync(){ document.querySelectorAll('.dock-btn').forEach(b=>{const w=document.getElementById('win-'+b.dataset.win);b.classList.toggle('active',w&&w.style.display!=='none');}); }
-function openWin(id){ const w=document.getElementById('win-'+id); if(!w)return; w.style.display='flex'; focusWin(id); dockSync(); if(id==='asterisk')cmd.focus(); }
+/* Keep a window (and so the prompt row at its bottom) inside the visible desktop. */
+function fitWin(w){ const d=document.getElementById('desktop'), m=12; if(!w.dataset.w){w.dataset.w=parseInt(w.style.width);w.dataset.h=parseInt(w.style.height);}
+  const W=Math.min(+w.dataset.w,d.clientWidth-2*m), H=Math.min(+w.dataset.h,d.clientHeight-2*m);
+  w.style.width=W+'px'; w.style.height=H+'px';
+  w.style.left=Math.max(m,Math.min(parseInt(w.style.left),d.clientWidth-W-m))+'px'; w.style.top=Math.max(m,Math.min(parseInt(w.style.top),d.clientHeight-H-m))+'px'; }
+function fitAll(){ document.querySelectorAll('.window').forEach(fitWin); }
+window.addEventListener('resize',fitAll); fitAll();
+function openWin(id){ const w=document.getElementById('win-'+id); if(!w)return; w.style.display='flex'; fitWin(w); focusWin(id); dockSync(); if(id==='asterisk')cmd.focus(); }
 function closeWin(id){ const w=document.getElementById('win-'+id); if(!w)return; w.style.display='none'; dockSync(); cmd.focus(); }
-function goHome(){ const w=document.getElementById('win-asterisk'); if(!w)return; w.style.display='flex'; w.style.left=HOME.left; w.style.top=HOME.top; focusWin('asterisk'); dockSync(); cmd.focus(); }
+function goHome(){ const w=document.getElementById('win-asterisk'); if(!w)return; w.style.display='flex'; w.style.left=HOME.left; w.style.top=HOME.top; fitWin(w); focusWin('asterisk'); dockSync(); cmd.focus(); }
 document.querySelectorAll('.window').forEach(w=>w.addEventListener('mousedown',()=>focusWin(w.id.replace('win-',''))));
 document.querySelectorAll('.window .light.r').forEach(l=>l.addEventListener('click',e=>{e.stopPropagation();closeWin(e.target.closest('.window').id.replace('win-',''));}));
 document.querySelectorAll('.winbtn.close').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();closeWin(b.dataset.close.replace('win-',''));}));
@@ -1010,10 +1023,20 @@ function bootBanner(){
   out('Real shell — <span class="g">ls</span> <span class="g">cd</span> <span class="g">cat</span> <span class="g">grep</span> pipes. Read <span class="c">~/engagement.txt</span>, list <span class="c">/opt/ctf</span>, and <span class="g">man &lt;tool&gt;</span> for real docs. <span class="g">help</span> / <span class="g">objectives</span> to orient.','d');
   out('',''); }
 
-function showTrackPick(){ document.getElementById('trackpick').style.display='flex'; }
+function showTrackPick(){ const tp=document.getElementById('trackpick'); tp.style.display='flex'; (tp.querySelector('[data-track="'+S.track+'"]')||tp.querySelector('.trackcard')).focus(); }
+document.querySelectorAll('.trackcard').forEach(c=>c.addEventListener('keydown',e=>{ if(e.repeat||(e.key!=='Enter'&&e.key!==' '))return; e.preventDefault(); chooseTrack(c.dataset.track); }));
 function openTrack(){ showTrackPick(); }
 function chooseTrack(track){ S.track=track; saveState(); document.getElementById('trackpick').style.display='none';
-  if(!applyTrack(track)){ return; } term.innerHTML=''; bootBanner(); openWin('asterisk'); }
+  return startTrack(track); }
+
+/* lab-data.json may still be in flight (or have failed) when the student gets here: wait for it, never open a dead console. */
+let dataLoad=null, startSeq=0;
+function loadData(){ return dataLoad||(dataLoad=fetch('lab-data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(d=>{DATA=d;}).catch(e=>{dataLoad=null;throw e;})); }
+async function startTrack(track){ const seq=++startSeq; term.innerHTML=''; openWin('asterisk');
+  if(!DATA){ out('loading range …','d');
+    try{ await loadData(); }catch(e){ if(seq!==startSeq)return; term.innerHTML=''; out('Could not load lab-data.json ('+esc(e.message)+').','r'); out('Check the connection (and that the page is served over http, not file://), then press Enter here to retry.','d'); return; }
+    if(seq!==startSeq)return; term.innerHTML=''; }
+  applyTrack(track); bootBanner(); }
 
 let BOOTED=false;
 const splashVisible=()=>{const sp=document.getElementById('splash');return sp&&sp.style.display!=='none'&&sp.style.opacity!=='0';};
@@ -1021,22 +1044,21 @@ function bootLab(){ const sp=document.getElementById('splash'); if(sp){sp.style.
   if(BOOTED){ if(S.track)openWin('asterisk'); else showTrackPick(); return; }
   BOOTED=true;
   if(!S.track){ showTrackPick(); return; }
-  if(applyTrack(S.track)){ bootBanner(); openWin('asterisk'); }
+  startTrack(S.track);
 }
 function showSplash(){const sp=document.getElementById('splash');if(sp){sp.style.display='flex';sp.style.opacity=1;}}
 document.getElementById('splash').addEventListener('click',bootLab);
-document.addEventListener('keydown',e=>{if(splashVisible()&&e.key==='Enter')bootLab();});
+document.addEventListener('keydown',e=>{if(splashVisible()&&e.key==='Enter'&&!e.repeat){e.preventDefault();bootLab();}});
 document.getElementById('term').addEventListener('click',()=>cmd.focus());
 
 /* =================== init =================== */
-(async function init(){
+(function init(){
   document.getElementById('asciiArt').textContent=ASCII;
   document.getElementById('hex').textContent='0x'+toHex(SECRET);
   const hexEl=document.getElementById('hex'), dec=document.getElementById('decoded');
   hexEl.addEventListener('mouseenter',()=>dec.textContent='» '+SECRET);
   hexEl.addEventListener('mouseleave',()=>dec.textContent='');
-  try{ const r=await fetch('lab-data.json',{cache:'no-store'}); DATA=await r.json(); }catch(e){ DATA=null; }
-  if(!DATA){ dec.textContent='(failed to load lab-data.json — serve over http, not file://)'; }
+  loadData().catch(()=>{}); /* startTrack reports a failure and retries */
 })();
 
 /* ---- hub-style TV static (same look as ghosthourlabs.github.io, 1/2 res) ---- */

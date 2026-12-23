@@ -112,6 +112,8 @@ returns *Connection refused* and points you at its SIP/AMI services.
 
 ## 8. Testing
 
+`practice/test-console.js` checks that the prompt is reachable and answers on laptop
+and phone screens, with slow or failed `lab-data.json`, and with keyboard only.
 `practice/test-practice.js` + `practice/test-practice.sh` drive the range in headless
 Chromium and solve **both tracks** end-to-end (every SSH pivot, the DTLS MITM chain and
 the blue-team capstone), asserting all flags unlock with **zero JS console errors**.
