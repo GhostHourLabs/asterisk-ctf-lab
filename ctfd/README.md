@@ -1,7 +1,7 @@
 # CTFd scoring & hint platform — Asterisk PBX CTF
 
 The scoreboard for the lab: progressive **point-costing hints**, flag submission
-for all stages, **decaying scores**, per-cohort **flag rotation**, and the
+for all stages, **decaying scores**, **flag rotation**, and the
 anti-cheat that stops hint-farming. Plus an optional **local-model** helper that
 explains captures to students (verified, never leaks flags).
 
@@ -26,8 +26,8 @@ have to be earned on the VMs). We close the identity loophole on the platform:
    solves). Grinding hints then re-solving never recovers full points.
 3. **Permanent per-user accounting** — in CTFd, hint unlocks and solves are
    per-account and permanent; combined with (1) the penalty can't be shed.
-4. **Per-cohort flag rotation** — `gen_flags.py` derives fresh flags from a
-   secret seed, so a dumped answer key from a prior class is useless.
+4. **Flag rotation** — `gen_flags.py` derives every flag from a secret
+   (`LAB_SECRET`), so a dumped answer key from a prior class is useless.
 
 > **Future (GitHub Pages sim):** that version has no server and no SSO, so
 > control (1) won't exist there. Parked — it needs a different approach
@@ -40,13 +40,13 @@ have to be earned on the VMs). We close the identity loophole on the platform:
 ```
 docker-compose.yml          CTFd + MariaDB + Redis (pinned tags)
 .env.example                secrets template -> copy to .env
-run-ctfd.sh                 turnkey: up/down/status/load/users/rotate/analyzer/nuke
+run-ctfd.sh                 turnkey: up/down/status/load/users/analyzer/nuke
 validate.sh / validate_ctfd.py   static checks (no Docker needed)
 setup/
-  challenges.yaml           authoritative challenges + flags + graduated hints
+  challenges.yaml           authoritative challenges + flag placeholders + graduated hints
   load.py                   loads it into CTFd (idempotent); sets anti-abuse config
   provision_users.py        bulk-create student accounts from a roster CSV
-  gen_flags.py              per-cohort flag rotation (+ target-flags.<cohort>.env)
+  gen_flags.py              derives the flags from LAB_SECRET (shared with the VM build)
   roster.example.csv        roster format
 analyzer/
   docker-compose.analyzer.yml   optional ollama server (local model)
@@ -82,20 +82,20 @@ cp setup/roster.example.csv roster.csv    # edit: name,email[,password]
 # creds.cohort-A.csv gets each student's generated password — hand out privately.
 ```
 
-## Per-cohort flag rotation
+## Flags and rotation
+
+`setup/challenges.yaml` holds placeholders. `load` fills them in from
+`LAB_SECRET`, the same secret the target VM was provisioned with. On the lab host
+it is read from `../.env`, where `lab.sh` saves it. If CTFd runs on another
+machine, set `LAB_SECRET` in `ctfd/.env`.
 
 ```bash
-# set CTF_COHORT_SEED in .env (secret, unique per class), then:
-./run-ctfd.sh rotate 2026A
-# -> setup/challenges.2026A.yaml      (load into CTFd)
-# -> setup/target-flags.2026A.env     (give to the TARGET VM build to plant)
-./run-ctfd.sh load setup/challenges.2026A.yaml
+../lab.sh rotate        # new secret, rebuilds the target VM with new flags
+./run-ctfd.sh load      # load the matching flags into CTFd
 ```
 
-The same seed drives both the planted flags and the CTFd flags, so they match.
-**Both the target build and CTFd must use the same seed/cohort.** Without
-rotation, the default static flags in `challenges.yaml` match the current
-`target/FLAGS.md` answer key.
+How the flags are built, and what they do not protect against:
+[`../docs/ANTI-AI.md`](../docs/ANTI-AI.md).
 
 ## Local-model capture helper (optional)
 
@@ -139,6 +139,7 @@ This is also picked up by the lab-wide `../common/validate.sh` run.
 | 4 | SRTP via DTLS-SRTP (hard) | 50→25 | 5×~8 |
 | 5 | Replay (bonus) | 20→8 | 3×5 |
 
-Flag values live in `setup/challenges.yaml` (and mirror `../target/FLAGS.md`).
+Flag values are not stored anywhere in the repo; instructors can print them with
+`../lab.sh flags`.
 Hint wording mirrors `../target/HINTS.md`; hints are ordered with prerequisites
 so cheaper hints unlock before the revealing ones.

@@ -19,7 +19,7 @@ framework in this repo: addressing, network, and boot modes come from
   and ext **121 = DTLS-SRTP** (key negotiated encrypted → hard; reached by
   cracking the SIP digest hash with hashcat).
 - Flags for recon, CTI signaling, both SRTP cracks, and SIP MESSAGE replay.
-  Values + full solve paths: **[FLAGS.md](FLAGS.md)** (spoilers).
+  The answer key is kept privately by the instructor, not in this repo.
 
 ## Zero to running
 

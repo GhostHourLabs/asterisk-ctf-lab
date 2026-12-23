@@ -19,6 +19,9 @@ Usage:
                   --admin-email admin@ctf.local \
                   --challenges challenges.yaml
 
+Flag values are derived from LAB_SECRET (environment only) by gen_flags.py; use
+the same secret the target VM was provisioned with.
+
 Env fallbacks: CTFD_URL, CTFD_ADMIN_USER, CTFD_ADMIN_PASSWORD, CTFD_ADMIN_EMAIL.
 Run with -I (isolated) since it may sit next to untrusted lab files:
   python3 -I load.py ...
@@ -37,6 +40,10 @@ try:
     import yaml
 except ImportError:
     sys.exit("PyYAML is required: pip install pyyaml")
+
+# -I drops this script's own directory from sys.path; add back just that one.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_flags  # noqa: E402
 
 NONCE_RE = re.compile(r"'csrfNonce':\s*\"([0-9a-f]+)\"")
 
@@ -227,7 +234,11 @@ def main():
         sys.exit("Set --admin-pass or CTFD_ADMIN_PASSWORD (do not hardcode).")
 
     with open(args.challenges) as fh:
-        cfg = yaml.safe_load(fh)
+        text = fh.read()
+    try:
+        cfg = yaml.safe_load(gen_flags.render(text, os.environ.get("LAB_SECRET", "")))
+    except ValueError as e:
+        sys.exit(f"cannot derive flags: {e}")
 
     c = CTFd(args.url)
     print(f"[load] waiting for CTFd at {args.url} ...")

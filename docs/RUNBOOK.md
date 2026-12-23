@@ -35,6 +35,12 @@ runs under slow TCG.
 - `lab.sh` watches the serial log (`~/asterisk-ctf/run/<vm>.serial.log`), reports
   the verdict, and lists any missing dependency. `verify` re-reads those logs.
 
+## Flags and the secret
+Flags are derived from `LAB_SECRET`, never stored in the repo. The first
+`provision` generates a random secret in `.env` (gitignored); use `--secret KEY`
+or `LAB_SECRET=KEY` to choose it. A disk keeps the flags it was first provisioned
+with, so changing the secret means `./lab.sh rotate`. Details: `docs/ANTI-AI.md`.
+
 ## Lab mode vs provision mode
 - **provision**: NAT online, one-time, installs everything.
 - **lab** (`up`): isolated hub nic only — no host/internet route. This is the
@@ -56,5 +62,6 @@ See `docs/TESTING.md` for how model output is kept verifiable.
 ./lab.sh up dumper attacker      # boot a subset
 ./lab.sh down                    # graceful ACPI shutdown of all
 ./lab.sh provision attacker      # re-provision one VM
+./lab.sh rotate                  # new flags: rebuilds the target, then reload CTFd
 ./lab.sh clean                   # tear down overlays/seeds (keep base image)
 ```

@@ -538,7 +538,7 @@ write_files:
                  "CSeq: 2 ACK", "Content-Length: 0", "", ""]
           s.sendto("\r\n".join(ack).encode(), TARGET)
           print("ACK sent; holding call for media...")
-          time.sleep(24)
+          time.sleep(60)   # the flag takes ~25s per reading; get two
           bye = [f"BYE {contact or ruri} SIP/2.0",
                  f"Via: SIP/2.0/UDP {LIP}:{LPORT};branch={mkbranch()};rport",
                  "Max-Forwards: 70", f"From: <sip:{USER}@{DOM}>;tag={fromtag}",

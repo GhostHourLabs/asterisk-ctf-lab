@@ -1,92 +1,156 @@
 #!/usr/bin/env python3
 """
-Per-cohort flag rotation.
+Keyed DNA flags for the Asterisk PBX CTF. No flag value is stored in this repo.
 
-A dumped answer key from a previous class is useless if each cohort gets its own
-flag values. This derives a fresh flag per challenge from a single secret
-COHORT SEED, deterministically, and writes two things:
+Sources only contain placeholders, @@CTF_FLAG:<slug>@@. The real value exists
+once an instructor supplies LAB_SECRET:
 
-  1. challenges.<cohort>.yaml  — a copy of challenges.yaml with rotated flags,
-     ready for   load.py --challenges challenges.<cohort>.yaml
-  2. target-flags.<cohort>.env — stage=flag mapping the TARGET VM build must
-     plant for this cohort (hand this to the target thread / build).
+    mac    = HMAC-SHA256(LAB_SECRET, slug)
+    strand = mac as DNA, two bits per base   (00=A 01=T 10=G 11=C)
+    flag   = FLAG{ first 24 bases, mutated } (48 bits)
 
-Because both sides derive from the same seed, the planted flags and the CTFd
-flags match automatically. Keep the seed secret and per-cohort.
+Mutation, counting bases from 1:
+    every 5th base is complemented           (A<->T, G<->C)
+    every 8th base undergoes a transition    (A<->G, T<->C)
+A base that is both (40th, 80th, ...) gets both, which still always changes it.
 
-The rotation appends a short deterministic suffix to each base flag, preserving
-the human-readable stem (so FLAG{r3c0n_s1p_ua_b4nn3r} -> FLAG{r3c0n_s1p_ua_b4nn3r_a1b2c3}).
-This keeps every solve path identical; only the exact string changes.
+The secret is what protects the flags. The DNA alphabet and the mutation are a
+reversible encoding with public rules; they add no secrecy of their own.
 
-Usage:
-  python3 -I gen_flags.py --seed "autumn-2026-cohort-A" \
-      --cohort 2026A --challenges challenges.yaml
+The target build (common/lib.sh) and the scoreboard (load.py) both use this
+file, so planted and expected flags cannot drift apart. Standard library only:
+it has to run on a plain QEMU host.
 
-Omit --seed to use $CTF_COHORT_SEED.
+Usage (LAB_SECRET is read from the environment, never from the command line,
+where other local users could see it):
+  gen_flags.py new-secret         print a fresh random secret
+  gen_flags.py check              exit non-zero if LAB_SECRET is unusable
+  gen_flags.py key-id             short id, to tell two secrets apart locally
+  gen_flags.py render             stdin -> stdout, placeholders -> flags
+  gen_flags.py blank              stdin -> stdout, placeholders -> neutral text
+  gen_flags.py show SLUG...       print flags (INSTRUCTOR ONLY)
+  gen_flags.py verify SLUG FLAG   exit 0 if FLAG is correct for SLUG
 """
-import argparse
 import hashlib
 import hmac
 import os
 import re
+import secrets
 import sys
 
-try:
-    import yaml
-except ImportError:
-    sys.exit("PyYAML is required: pip install pyyaml")
-
-FLAG_RE = re.compile(r"^(?P<prefix>.*?)(?P<close>\}?)$")
-
-
-def suffix_for(seed, slug, nbytes=3):
-    mac = hmac.new(seed.encode(), slug.encode(), hashlib.sha256).hexdigest()
-    return mac[: nbytes * 2]
+BASES = "ATGC"          # index = the two bits it encodes
+FLAG_BASES = 24
+MIN_SECRET = 20
+SECRET_RE = re.compile(r"[A-Za-z0-9._+/=-]+")
+PLACEHOLDER_RE = re.compile(r"@@CTF_FLAG:([a-z0-9_]+)@@")
+FLAG_RE = re.compile(r"FLAG\{([ATGC]+)\}")
 
 
-def rotate(flag, suffix):
-    # Insert the suffix before a trailing '}' if present, else append.
-    if flag.endswith("}"):
-        return flag[:-1] + "_" + suffix + "}"
-    return flag + "_" + suffix
+def check_secret(secret):
+    """Reject secrets that are missing, guessable or unsafe in a .env file.
+
+    Length matters: the algorithm is public, so a student holding one flag can
+    test guesses offline and, with the right guess, compute every other flag.
+    """
+    if not secret:
+        raise ValueError("LAB_SECRET is not set")
+    if len(secret) < MIN_SECRET:
+        raise ValueError(f"LAB_SECRET is too short: use at least {MIN_SECRET} random characters "
+                         "(gen_flags.py new-secret makes one)")
+    if not SECRET_RE.fullmatch(secret):
+        raise ValueError("LAB_SECRET may only contain letters, digits and . _ + / = -")
+    return secret
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--seed", default=os.environ.get("CTF_COHORT_SEED"))
-    ap.add_argument("--cohort", required=True, help="label, e.g. 2026A")
-    ap.add_argument("--challenges", default=os.path.join(os.path.dirname(__file__), "challenges.yaml"))
-    ap.add_argument("--outdir", default=os.path.dirname(__file__) or ".")
-    args = ap.parse_args()
+def encode(data):
+    """Bytes -> DNA, most significant bit pair first."""
+    return "".join(BASES[(byte >> s) & 3] for byte in data for s in (6, 4, 2, 0))
 
-    if not args.seed:
-        sys.exit("Provide --seed or set CTF_COHORT_SEED (keep it secret, per cohort).")
 
-    with open(args.challenges) as fh:
-        cfg = yaml.safe_load(fh)
+def decode(strand):
+    """DNA -> bytes. Inverse of encode()."""
+    out = bytearray()
+    for i in range(0, len(strand), 4):
+        byte = 0
+        for base in strand[i:i + 4]:
+            byte = byte << 2 | BASES.index(base)
+        out.append(byte)
+    return bytes(out)
 
-    env_lines = [f"# Target flag plant values for cohort {args.cohort}",
-                 "# Feed these to the target VM build so planted flags match CTFd.\n"]
-    for ch in cfg["challenges"]:
-        suf = suffix_for(args.seed, ch["slug"])
-        new = rotate(ch["flag"], suf)
-        ch["flag"] = new
-        env_lines.append(f"CTF_FLAG_{ch['slug'].upper()}={new}")
 
-    yaml_out = os.path.join(args.outdir, f"challenges.{args.cohort}.yaml")
-    env_out = os.path.join(args.outdir, f"target-flags.{args.cohort}.env")
-    with open(yaml_out, "w") as fh:
-        yaml.safe_dump(cfg, fh, sort_keys=False, default_flow_style=False, width=100)
-    with open(env_out, "w") as fh:
-        fh.write("\n".join(env_lines) + "\n")
+def mutate(strand):
+    """Mutate every 5th and 8th base. Applying it twice gives the original."""
+    out = []
+    for pos, base in enumerate(strand, 1):
+        i = BASES.index(base)
+        if pos % 5 == 0:
+            i ^= 1
+        if pos % 8 == 0:
+            i ^= 2
+        out.append(BASES[i])
+    return "".join(out)
 
-    print(f"Wrote {yaml_out}")
-    print(f"Wrote {env_out}")
-    print("\nNext:")
-    print(f"  1. Give {os.path.basename(env_out)} to the target build (plant these flags).")
-    print(f"  2. Load CTFd:  python3 -I load.py --challenges {os.path.basename(yaml_out)} ...")
-    print("Keep the seed secret; a new seed per cohort invalidates any leaked key.")
+
+def _mac(secret, label):
+    return hmac.new(secret.encode(), label.encode(), hashlib.sha256).digest()
+
+
+def flag_for(secret, slug):
+    strand = encode(_mac(check_secret(secret), slug))[:FLAG_BASES]
+    return "FLAG{" + mutate(strand) + "}"
+
+
+def verify(secret, slug, flag):
+    """Undo the mutation, decode, and compare with the keyed value."""
+    m = FLAG_RE.fullmatch(flag.strip())
+    if not m or len(m.group(1)) != FLAG_BASES:
+        return False
+    got = decode(mutate(m.group(1)))
+    return hmac.compare_digest(got, _mac(check_secret(secret), slug)[:len(got)])
+
+
+def key_id(secret):
+    # The ':' keeps this label out of the slug namespace.
+    return _mac(check_secret(secret), "key-id:v1").hex()[:12]
+
+
+def render(text, secret):
+    check_secret(secret)
+    return PLACEHOLDER_RE.sub(lambda m: flag_for(secret, m.group(1)), text)
+
+
+def blank(text):
+    return PLACEHOLDER_RE.sub("not-provisioned", text)
+
+
+def main(argv):
+    cmd, args = (argv[0] if argv else ""), argv[1:]
+    secret = os.environ.get("LAB_SECRET", "")
+    if cmd == "new-secret":
+        print(secrets.token_hex(24))
+    elif cmd == "check":
+        check_secret(secret)
+    elif cmd == "key-id":
+        print(key_id(secret))
+    elif cmd == "render":
+        sys.stdout.write(render(sys.stdin.read(), secret))
+    elif cmd == "blank":
+        sys.stdout.write(blank(sys.stdin.read()))
+    elif cmd == "show" and args:
+        for slug in args:
+            print(f"{slug:<12} {flag_for(secret, slug)}")
+    elif cmd == "verify" and len(args) == 2:
+        ok = verify(secret, *args)
+        print("correct" if ok else "wrong")
+        return 0 if ok else 1
+    else:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except ValueError as e:
+        sys.exit(f"gen_flags: {e}")

@@ -16,3 +16,5 @@ images/
 run/
 *.qcow2
 *-seed.iso
+
+__pycache__/

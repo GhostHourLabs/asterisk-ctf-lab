@@ -1,5 +1,5 @@
 {
-  "_comment": "Simulation model for the GhostHourLabs browser lab. Flag plaintext is NOT shipped: each flag is base64-wrapped and only surfaces after you perform the real recovery steps, and submit() verifies a SHA-256. This is PRACTICE data. The scored event runs on the real QEMU lab + CTFd, which is worth more points. Two tracks: 'voice' = direct voice-net foothold (the classic 5 stages); 'breach' = assumed-breach chain (office01 -> voiceops01 -> PBX) plus a blue-team hardening capstone.",
+  "_comment": "Simulation model for the GhostHourLabs browser lab. DEMO FLAGS ONLY: these fixed FLAG{DEMO_...} values are public, readable by anyone who opens this file, and never valid on the scored lab, whose flags are derived from a secret. submit() verifies a SHA-256. This is PRACTICE data. The scored event runs on the real QEMU lab + CTFd, which is worth more points. Two tracks: 'voice' = direct voice-net foothold (the classic 5 stages); 'breach' = assumed-breach chain (office01 -> voiceops01 -> PBX) plus a blue-team hardening capstone.",
   "net": {
     "voice":  { "cidr": "10.13.37.0/24", "note": "voice segment: PBX, dumper, voice-ops jumphost" },
     "office": { "cidr": "10.13.20.0/24", "note": "corporate segment: workstations, the voice-ops jumphost (office leg)" }
@@ -45,14 +45,14 @@
     }
   },
   "flags": {
-    "recon":     { "b64": "RkxBR3tyM2Mwbl9zMXBfdWFfYjRubjNyfQ==", "sha256": "c2274b3be8ec4c675a5d1b616191fd85b51f73655be39ba17fec847e059eab42" },
-    "cti":       { "b64": "RkxBR3tjdGlfNG1pX3VzM3IzdjNudH0=", "sha256": "a11541709fefbe4cee3c59849c04fe104268d032bb6edb7e7d26f2224c0d418c" },
-    "sdes":      { "b64": "RkxBR3tzcnRwX3NkM3NfazN5XzFuX3NkcH0=", "sha256": "b3e1351a6868a7a96f2896ba9031e629f060dc8fbef41087f142c47110e9381e" },
-    "dtls":      { "b64": "RkxBR3tkdGxzX3NydHBfY3I0Y2szZF92aTRfY3IzZHN9", "sha256": "f53142e6f61651d1fc1af9e42ee3c258bef8be4582a0dde9798ad99cacbe0042" },
-    "replay":    { "b64": "RkxBR3tyM3BsNHkzZF9zMXBfbTNzczRnM30=", "sha256": "93beaa579519bb4c59751a69905f036e2a949ee364d331dae603b1678af0235a" },
-    "foothold":  { "b64": "RkxBR3swZmZpY2VfcnN1cHAwcnRfZDE0Z19yY2V9", "sha256": "a3a0c526fdefd3c262facbcdebf27ffdb8410e4016e55f0cb630b41ba52f6e20" },
-    "discovery": { "b64": "RkxBR3tjbDM0cnQzeHRfY3IzZHNfMW5fZDNwbDB5fQ==", "sha256": "9992bc49543912bda6c39b37d9d6ce49a75cddc2e48da85e22911c4f6fcad1e1" },
-    "lateral":   { "b64": "RkxBR3tqdW1wM2RfdDBfdjAxYzMwcHMwMX0=", "sha256": "26c02145ae367e967b90dd09e5098c022b7e0b2b1e77dd2be23eeb070a3d816c" },
-    "harden":    { "b64": "RkxBR3tjaDQxbl9icjBrM25faDRyZDNuM2R9", "sha256": "3a2f360f19119ecfeae6e54d685085574d951c571f6bd37045d4b20df810fc65" }
+    "recon":     { "b64": "RkxBR3tERU1PX0NHQ1RDQUNDQ0FHVENBQVRDQVRDQ0FDR30=", "sha256": "eedb28f59650312fff0f304f717978587a8dadda4fc7223a29e11a1070298ebf" },
+    "cti":       { "b64": "RkxBR3tERU1PX0NDVFRBR1RUR0dBR0dUQUdDR1RDVEdHVH0=", "sha256": "5eb62bfc83c927fc11605e389d3b329bc1c94a9aeac49e8ee168c0953fd6ac44" },
+    "sdes":      { "b64": "RkxBR3tERU1PX0dBVEFBR0dDQ0NBQ0dHQ0NDQ1RHQUFHQX0=", "sha256": "bef67ff557fac2b4141efaaa6a6970050b4de801560cd2565fc92c43ce14436a" },
+    "dtls":      { "b64": "RkxBR3tERU1PX0NBR0dUQ0dUQVRHVFRDVENDVEFUQUFUR30=", "sha256": "3ae7f3ed774b3ad824e1d6858fb4663738e69361c41f4dfc144402ff19d5676f" },
+    "replay":    { "b64": "RkxBR3tERU1PX0dBVFRDQUFHQUFDR0NBR0dHQ0dUQ0dDVH0=", "sha256": "9f366c9a5d558bfc274c3933ae75ea5ba9567b29801d67973bb2003f12d7ac46" },
+    "foothold":  { "b64": "RkxBR3tERU1PX0FBVENBR0NUQVRHVEFUVEFBVFRBQ0dBQX0=", "sha256": "0074fab2c23473f390511082b9f3b4a468f81d84964409d88ca0d3b9035882ae" },
+    "discovery": { "b64": "RkxBR3tERU1PX0FUQUdBQ0FHQ1RHQUNUVENBQUNUQUNUQX0=", "sha256": "db1086f05efa39870c710f445fe6c1599acce58180e5e2e43d4ab2cae8e1f0e5" },
+    "lateral":   { "b64": "RkxBR3tERU1PX0NBQVRDVEFBQ0dBR0dHQ0NDVEFDR0FBVH0=", "sha256": "c7a16e0866843780c6acd1f99d53f773e23c54b9cab4980a6b872237e54f322f" },
+    "harden":    { "b64": "RkxBR3tERU1PX0FUVFRBVEFHQ1RDQVRDR0FBVENUR0dHQ30=", "sha256": "13e264ce81155e652336aa7a54bcc621e4ec666232e68eae5b5742688e1a5cd2" }
   }
 }

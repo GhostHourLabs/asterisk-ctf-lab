@@ -87,10 +87,11 @@ hardening visibly fails.
 
 ## 5. Flags
 
-Flags are **not** shipped in plaintext: each is base64-wrapped in `lab-data.json` and
-surfaces only after the real recovery step; `submit` verifies a SHA-256. Shared voice
+These are **demo flags**: fixed, public and never valid on the scored lab, whose flags
+are derived from a secret. Each is base64-wrapped in `lab-data.json` (so readable by
+anyone who looks) and surfaces in the range only after the real recovery step; `submit` verifies a SHA-256. Shared voice
 flags (recon/cti/sdes/dtls/replay) plus breach flags (foothold/discovery/lateral) and
-the blue-team capstone (harden). Format `FLAG{...}`. Practice only — no points here.
+the blue-team capstone (harden). Format `FLAG{DEMO_...}`, 24 DNA bases. Practice only — no points here.
 
 ## 6. Simulation engine (single file, `index.html`)
 

@@ -79,7 +79,7 @@ Recon SIP, decrypt the SDES call, crack the DTLS-SRTP
 call, own the AMI, replay a signed MESSAGE.
 
 Extensions: 120/121 (auth) · 700 (SDES) · 701 (DTLS)
-Flags: <b>FLAG{...}</b> — the browser range uses the same values as the scored lab (verified by SHA-256); points are only awarded on the real QEMU lab + CTFd.</div>
+Flags: <b>FLAG{...}</b> — the browser range uses fixed demo flags (<b>FLAG{DEMO_...}</b>); points are only awarded on the real QEMU lab + CTFd, whose flags are different in every lab.</div>
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
       <a class="enter" href="practice/">▶ Browser practice range</a>
       <a class="enter" href="https://github.com/GhostHourLabs/asterisk-ctf-lab">Real lab on GitHub</a>
@@ -161,7 +161,7 @@ Flags: <b>FLAG{...}</b> — the browser range uses the same values as the scored
 <div class="panel">
 <ul class="rules">
   <li>Authorized educational lab only. The target runs solely in <b>--mode=lab</b> on an isolated network — keep it that way.</li>
-  <li>Practice flags (GHL{...}) verify locally in your browser. Scored flags (FLAG{...}) belong to the CTFd event.</li>
+  <li>Practice flags (FLAG{DEMO_...}) verify locally in your browser. Scored flags (FLAG{...}) belong to the CTFd event.</li>
   <li>Full hint ladders live in the repo (<b>docs/HINTS.md</b>). Hints cost points in the scored run. Choose wisely.</li>
 </ul>
 </div>

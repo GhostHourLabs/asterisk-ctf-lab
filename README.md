@@ -26,13 +26,14 @@ machine, and read [docs/SECURITY.md](docs/SECURITY.md) for host-side advice.
 ```
 lab.sh     one-command orchestrator (deps/fetch/validate/provision/up/verify/...)
 common/    shared bash lib, base-image fetch, host preflight, static validator
-target/    cloud-init + run-target.sh  (vulnerable Asterisk; FLAGS.md answer key)
+target/    cloud-init + run-target.sh  (vulnerable Asterisk)
 dumper/    cloud-init + run-dumper.sh  (capture, sip-summary, extract, victim caller)
 attacker/  cloud-init + run-attacker.sh (sip-enum, srtp-crack, mitm/, rtp-replay,
            local models: transcribe.sh / analyst.sh)
 ctfd/      scoring & hint platform (Docker Compose): point-costing hints,
            decaying scores, flag rotation, anti-hint-farming, local-model helper
-docs/      TOPOLOGY, FLAGS, RUNBOOK, TESTING, HINTS, SECURITY (host safety)
+docs/      TOPOLOGY, FLAGS, RUNBOOK, TESTING, HINTS, SECURITY (host safety),
+           ANTI-AI (resisting AI-assisted cheating; keyed, rotating DNA flags)
 ```
 
 ## Scoreboard
