@@ -121,10 +121,33 @@ def check_flags():
             return set(re.findall(r"@@CTF_FLAG:([a-z0-9_]+)@@", fh.read()))
     planted = slugs("target/cloud-init-user-data.yaml")
     scored = slugs("ctfd/setup/challenges.yaml")
-    if planted != scored or not planted:
-        print(f"  FAIL flags: planted {sorted(planted)} != scored {sorted(scored)}"); rc = 1; ok = False
+    # The "Build your toolkit" track (track: toolkit in challenges.yaml) is scored
+    # but NOT planted on the target VM — its flags are emitted by the local checker
+    # (toolkit/toolkit-check.py) when a student's script produces the right result.
+    # So those slugs are exempt from the planted==scored rule, but they must match
+    # the checker's declared set, and the checker must stay the single authority.
+    cpath = os.path.join(root, "ctfd", "setup", "challenges.yaml")
+    toolkit_scored = set()
+    try:
+        cfg = yaml.safe_load(open(cpath))
+        for ch in (cfg.get("challenges") or []):
+            if ch.get("track") == "toolkit" and ch.get("slug"):
+                toolkit_scored.add(ch["slug"])
+    except Exception as e:
+        print(f"  FAIL flags: cannot read challenges.yaml track info: {e}"); rc = 1; ok = False
+    checker = os.path.join(root, "toolkit", "toolkit-check.py")
+    if toolkit_scored:
+        if not os.path.isfile(checker):
+            print("  FAIL flags: toolkit challenges exist but toolkit/toolkit-check.py is missing"); rc = 1; ok = False
+        else:
+            declared = set(re.findall(r'"(toolkit_[a-z]+)"', open(checker).read()))
+            if declared != toolkit_scored:
+                print(f"  FAIL flags: toolkit checker slugs {sorted(declared)} != scored {sorted(toolkit_scored)}"); rc = 1; ok = False
+    if (scored - toolkit_scored) != planted or not planted:
+        print(f"  FAIL flags: planted {sorted(planted)} != scored-minus-toolkit {sorted(scored - toolkit_scored)}"); rc = 1; ok = False
     if ok:
-        print(f"  ok   flags: no literal values; {len(planted)} placeholders planted and scored")
+        extra = f" (+{len(toolkit_scored)} checker-emitted toolkit)" if toolkit_scored else ""
+        print(f"  ok   flags: no literal values; {len(planted)} placeholders planted and scored{extra}")
 
 check_isolation()
 check_flags()

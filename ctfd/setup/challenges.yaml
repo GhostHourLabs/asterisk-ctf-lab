@@ -158,3 +158,89 @@ challenges:
         cost: 5
       - content: "...and replay it from the attacker — there's no nonce/timestamp binding."
         cost: 5
+
+  # ---- Build your toolkit (script-writing track) --------------------------
+  # An ADDITIVE track: students write their own recon.sh/capture.sh/crack.sh
+  # instead of running pre-made ones. The flags are emitted by the local
+  # checker (toolkit/toolkit-check.py) when the student's script produces the
+  # right result — never planted in the target VM. They are keyed to the same
+  # LAB_SECRET (gen_flags.py), so a checker token matches what load.py sets here.
+  # `track: toolkit` marks them so common/validate_ci.py does not expect them
+  # planted on the target. Scaffolding goes from step-by-step (recon) to blank
+  # (crack); hints guide thinking and never give a command. See toolkit/README.md.
+  - slug: toolkit_recon
+    name: "Toolkit 1 — Write your recon tool"
+    category: "5. Build your toolkit"
+    track: toolkit
+    type: dynamic
+    initial: 15
+    minimum: 8
+    decay: 15
+    description: |
+      Don't just read the banner by hand — **build the tool that does it**.
+      Write a script that takes a capture of the PBX's SIP traffic and prints
+      the value the service leaks about itself. Grade it locally:
+
+        toolkit/toolkit-check.py --stage recon --script recon.sh --pcap <your.pcap>
+
+      A scaffolded skeleton is in `toolkit/skeletons/01-recon.sh`. The checker
+      grades the OUTPUT your tool prints, not the commands you chose — any
+      working tool counts. When it passes, it hands you the flag. `man tshark`.
+    flag: "@@CTF_FLAG:toolkit_recon@@"
+    # ~20% of 15 per hint -> 3 each
+    hints:
+      - content: "Your tool reads a capture and prints one value. Which field does every SIP response carry that names the software behind it?"
+        cost: 3
+      - content: "Read the capture with a dissector and select just that one header field; the skeleton's comments say what each block must do. `man` your chosen tool."
+        cost: 3
+
+  - slug: toolkit_capture
+    name: "Toolkit 2 — Write your key-recovery tool"
+    category: "5. Build your toolkit"
+    track: toolkit
+    type: dynamic
+    initial: 25
+    minimum: 12
+    decay: 12
+    description: |
+      Build the tool that lifts the SRTP master key out of the **easy encrypted
+      call's** signaling. Your script takes a capture and prints the key:
+
+        toolkit/toolkit-check.py --stage capture --script capture.sh --pcap <your.pcap>
+
+      Partly scaffolded: `toolkit/skeletons/02-capture.sh`. The checker recovers
+      the real key from the same capture and compares, so your tool must derive
+      it from *your* traffic — a key from a writeup or a classmate won't match.
+    flag: "@@CTF_FLAG:toolkit_capture@@"
+    # ~20% of 25 per hint
+    hints:
+      - content: "The 'secure' call that uses the easy keying agrees its key where you can read it. Which part of the exchange describes the media session?"
+        cost: 5
+      - content: "Inside that session description, one attribute carries the master key in the clear. Print exactly that value — nothing else."
+        cost: 5
+
+  - slug: toolkit_crack
+    name: "Toolkit 3 — Write your decrypt tool"
+    category: "5. Build your toolkit"
+    track: toolkit
+    type: dynamic
+    initial: 40
+    minimum: 20
+    decay: 10
+    description: |
+      The blank one. You have your recon and key tools, the attacker box's
+      primitives and their man pages. Write the script that turns a capture of
+      the encrypted call into the **flag spoken inside it**, and prints it:
+
+        toolkit/toolkit-check.py --stage crack --script crack.sh --pcap <your.pcap>
+
+      `toolkit/skeletons/03-crack.sh` is intentionally empty — you design the
+      whole pipeline. The checker reads the flag out of your output (FLAG{...}
+      or spelled phonetically).
+    flag: "@@CTF_FLAG:toolkit_crack@@"
+    # keep it hard: ~15% of 40 per hint
+    hints:
+      - content: "This is the earlier two tools plus one more step: recover the key, then use it to turn the protected media back into audio."
+        cost: 6
+      - content: "Once you have cleartext media, the flag is spoken, not written. The attacker box has a primitive that listens for you — but confirm it by ear."
+        cost: 6
