@@ -2,7 +2,7 @@
 # Authoritative challenge / flag / hint definitions for the Asterisk PBX CTF.
 #
 # This is the single source of truth loaded into CTFd by setup/load.py.
-#   - Flag VALUES mirror target/FLAGS.md (the planted answer key). Keep in sync
+#   - Flag VALUES mirror target/cloud-init-user-data.yaml. Keep in sync
 #     with the target VM build, or use gen_flags.py to rotate both from one seed.
 #   - Hint ladders mirror target/HINTS.md (least -> most revealing). Each hint
 #     has a point COST and a prerequisite on the previous hint, so a student

@@ -94,8 +94,8 @@ cp setup/roster.example.csv roster.csv    # edit: name,email[,password]
 
 The same seed drives both the planted flags and the CTFd flags, so they match.
 **Both the target build and CTFd must use the same seed/cohort.** Without
-rotation, the default static flags in `challenges.yaml` match the current
-`target/FLAGS.md` answer key.
+rotation, the default static flags in `challenges.yaml` match the ones planted
+by `target/cloud-init-user-data.yaml`.
 
 ## Local-model capture helper (optional)
 
@@ -139,6 +139,7 @@ This is also picked up by the lab-wide `../common/validate.sh` run.
 | 4 | SRTP via DTLS-SRTP (hard) | 50→25 | 5×~8 |
 | 5 | Replay (bonus) | 20→8 | 3×5 |
 
-Flag values live in `setup/challenges.yaml` (and mirror `../target/FLAGS.md`).
+Flag values live in `setup/challenges.yaml` (and mirror
+`../target/cloud-init-user-data.yaml`).
 Hint wording mirrors `../target/HINTS.md`; hints are ordered with prerequisites
 so cheaper hints unlock before the revealing ones.
