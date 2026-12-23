@@ -42,23 +42,23 @@ Change these in `common/lib.sh` (one place) if you re-address the lab.
 - **lab** — isolated hub nic only. No internet. This is the sandboxed mode
   students use.
 
-## Assumed signaling / media (confirm against the target build)
+## Signaling / media (protocol facts, not a walkthrough)
+
+> Protocol-level reference so capture filters and tooling line up. It names
+> protocols, ports and techniques — not commands, credentials, keys or flags.
+> Student guidance is in [HINTS.md](HINTS.md); solve steps are instructor-only
+> (`target/FLAGS.md`).
 
 - **SIP** on UDP/5060, cleartext (so recon + enumeration are in scope).
-- **SRTP keying = BOTH paths are in scope** (confirmed by GhostHourSec — train both,
-  higher points for the harder one):
-  - **SDES (easy, stage 5a)**: the media key travels in the SDP `a=crypto` line
-    over cleartext SIP; `srtp-crack.sh` lifts it directly.
-  - **DTLS-SRTP (hard, stage 5b)**: the key is negotiated encrypted, so it is
-    **not** in signaling. Instead the CTI logs must leak a crackable hash whose
-    recovered secret yields the DTLS keying material. `cti-crack.sh` cracks the
-    hash; `srtp-dtls-decrypt.sh` decrypts given a keylog or exported SRTP key.
-    **Open:** the target build must decide exactly what the logs leak — a DTLS
-    (pre-)master-secret keylog, or an exported SRTP master key — so the two
-    sub-cases of `srtp-dtls-decrypt.sh` match reality.
+- **SRTP keying = BOTH paths are in scope** (train both; the harder one is worth
+  more):
+  - **SDES (Stage 3)**: the media master key is exchanged in the SDP over
+    cleartext SIP, so it is recoverable from the signaling.
+  - **DTLS-SRTP (Stage 4)**: the key is negotiated inside the handshake with
+    forward secrecy, so it is **not** in the signaling and cannot be
+    brute-forced. There is **no planted key leak** — the realistic weakness is
+    that the certificate the handshake trusts is advertised in the
+    cleartext, unauthenticated SIP/SDP, which an on-path attacker controls.
 - **CTI** is read here as **Asterisk AMI** (TCP/5038) and/or **ARI** (HTTP
-  8088/8089). The capture filter records these when they are in cleartext. For
-  5b the Asterisk logs (full/messages, or AMI/ARI) must contain the leaked hash.
-- **Audio codec** assumed **PCMU (G.711 µ-law), 8 kHz** for media extraction.
-
-These are assumptions — see the thread for the remaining open question (5b leak).
+  8088/8089). The capture filter records these when they are in cleartext.
+- **Audio codec** is **PCMU (G.711 µ-law), 8 kHz** for media extraction.

@@ -32,7 +32,8 @@ attacker/  cloud-init + run-attacker.sh (sip-enum, srtp-crack, mitm/, rtp-replay
            local models: transcribe.sh / analyst.sh)
 ctfd/      scoring & hint platform (Docker Compose): point-costing hints,
            decaying scores, flag rotation, anti-hint-farming, local-model helper
-docs/      TOPOLOGY, FLAGS, RUNBOOK, TESTING, HINTS, SECURITY (host safety)
+docs/      TOPOLOGY, FLAGS, RUNBOOK, TESTING, HINTS, SECURITY (host safety),
+           ANTI-AI (resisting AI-assisted cheating; per-instance flag rotation)
 ```
 
 ## Scoreboard
