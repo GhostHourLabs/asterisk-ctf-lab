@@ -104,7 +104,16 @@ Use a new secret per class. One CTFd instance holds one secret at a time.
   found offline from a single flag.
 - Old flag values remain in git history. They match no lab built this way.
 
-## Measure 2 — Proof-of-work on your own capture *(recommended; pattern below)*
+## Measure 2 — Proof-of-work on your own capture *(implemented as the "Build your toolkit" track)*
+
+> Built in [`toolkit/`](../toolkit/README.md): a parallel scoring track where
+> students write their own `recon.sh`, `capture.sh` and `crack.sh` (scaffolded,
+> then blank). The local checker runs a student's script, grades the **output**
+> (not the code, so many solutions pass), and on success emits
+> `HMAC(LAB_SECRET, "toolkit_<stage>")` as the flag — exactly the pattern below.
+> The `capture` stage checks against the SDES key recovered from the student's
+> *own* capture (per-call random), which an AI or a classmate cannot know. The
+> three toolkit flags are scored in `challenges.yaml` under `track: toolkit`.
 
 Rotation makes the *final* flag unique. You can go further and gate each stage on
 an **intermediate artifact** that only exists in the student's capture — a value

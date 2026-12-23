@@ -1,0 +1,30 @@
+# Demo SIP/SDP excerpt for `toolkit-check.py --demo` and the CI self-test.
+# NOT a real capture and NOT a scored lab. The service-banner value is a
+# placeholder rendered from the active secret at run time, so no flag is stored
+# here. The SDES master key below is a syntactically valid
+# AES_CM_128_HMAC_SHA1_80 key (30 bytes, 40 base64 chars) used only for the
+# offline demo.
+
+INVITE sip:700@10.13.37.10 SIP/2.0
+Via: SIP/2.0/UDP 10.13.37.20:5062;branch=z9hG4bK0001
+From: <sip:120@10.13.37.10>;tag=a1b2
+To: <sip:700@10.13.37.10>
+Call-ID: demo-sdes-0001
+CSeq: 1 INVITE
+User-Agent: Asterisk PBX @@CTF_FLAG:recon@@
+Content-Type: application/sdp
+
+v=0
+o=- 0 0 IN IP4 10.13.37.20
+s=ctf
+c=IN IP4 10.13.37.20
+t=0 0
+m=audio 10000 RTP/SAVP 0
+a=rtpmap:0 PCMU/8000
+a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:hBl9tj5Uo45a7v9zgRN24ZkmHtTuy3BmDc6PLTl7
+a=sendrecv
+
+# --- demo-only: stands in for the DECRYPTED call audio of the SDES call, so the
+# --- crack stage has something to read in --demo. In a real run your crack tool
+# --- decrypts the media and you read/transcribe the flag from the audio itself.
+DECRYPTED-AUDIO-TRANSCRIPT: flag open brace @@CTF_FLAG:srtp_sdes@@ close brace
