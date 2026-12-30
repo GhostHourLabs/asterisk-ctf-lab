@@ -1,7 +1,8 @@
 /* The tapes in the boombox. Written for this room and played live by the browser: no recordings, no downloads.
  * A song is a tempo, chords (one per bar), a bass and arpeggio pattern (16 steps to a bar), melodies and an
  * arrangement: one word per eight bars, one letter per part that plays. p pad, b bass, a arpeggio, d drums,
- * h hats, k keys, l lead. Notes are MIDI numbers. */
+ * h hats, k keys, l lead, s sub bass, 1-4 one of the song's
+ * tunes, x the other chords. Notes are MIDI numbers. */
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 export const songs = [
   { title: 'Night shift', bpm: 92, swing: 0, // slow synthwave in A minor
@@ -17,8 +18,15 @@ export const songs = [
   { title: 'Cold trace', bpm: 112, swing: 0, // tighter and darker, in E minor
     chords: [[40, 59, 62, 64, 66], [40, 59, 62, 64, 67], [36, 59, 60, 64, 67], [36, 59, 64, 66, 67], [45, 57, 60, 64, 67], [45, 57, 60, 64, 71], [47, 57, 59, 64, 66], [47, 57, 59, 63, 66]],
     bass: '0.00.00c0.00.0c7', arp: '0.1.2.3.4.3.2.1.', kick: 'x...x...x...x...', snare: '............x...', hat: '..x...x...x...xx', cutoff: 520,
-    lead: [[0, 71, 14], [16, 67, 14], [32, 66, 6], [40, 67, 6], [48, 64, 14], [64, 72, 14], [80, 71, 14], [96, 69, 6], [104, 71, 6], [112, 66, 14]],
-    form: ['p', 'pb', 'pbdh', 'pabdh', 'pabdhl', 'pa', 'pabdhl', 'pbh'] },
+    other: [[45, 60, 64, 67, 71], [45, 57, 60, 64, 67], [40, 59, 62, 64, 67], [40, 59, 62, 66, 67], [36, 59, 60, 64, 67], [38, 57, 62, 66, 69], [47, 57, 59, 64, 66], [47, 57, 59, 63, 66]],
+    sub: [[0, 10], [10, 6]], // step and length
+    tunes: { // 32 bars: a question, its answer, the climb over the other chords, and the way down
+      1: [[0, 71, 14], [16, 67, 14], [32, 66, 6], [40, 67, 6], [48, 64, 14], [64, 72, 14], [80, 71, 14], [96, 69, 6], [104, 71, 6], [112, 66, 14]],
+      2: [[0, 71, 6], [6, 74, 2], [8, 76, 8], [20, 74, 4], [24, 71, 8], [32, 72, 6], [38, 71, 2], [40, 67, 8], [52, 66, 4], [56, 67, 8], [64, 69, 6], [70, 71, 2], [72, 72, 8], [80, 76, 6], [86, 74, 2], [88, 72, 8], [96, 71, 8], [104, 69, 8], [112, 66, 6], [118, 69, 2], [120, 71, 8]],
+      3: [[0, 76, 12], [12, 79, 4], [16, 78, 6], [22, 76, 2], [24, 72, 8], [32, 74, 4], [36, 71, 12], [48, 79, 8], [56, 78, 4], [60, 76, 4], [64, 76, 6], [70, 74, 2], [72, 72, 8], [80, 74, 6], [86, 76, 2], [88, 78, 8], [96, 76, 12], [108, 74, 4], [112, 75, 14]],
+      4: [[0, 83, 10], [10, 79, 6], [16, 78, 6], [22, 79, 2], [24, 76, 8], [32, 79, 8], [40, 76, 8], [48, 74, 4], [52, 71, 12], [64, 72, 6], [70, 74, 2], [72, 76, 8], [80, 74, 4], [84, 72, 4], [88, 69, 8], [96, 71, 6], [102, 69, 2], [104, 66, 8], [112, 63, 6], [118, 66, 2], [120, 71, 8]],
+    },
+    form: ['p', 'pbs', 'pbsdh', 'pabsdh1', 'pabsdh2', 'pax', 'pabsdhx3', 'pabsdh4', 'pk1', 'pabsdh2', 'pabsdhx3', 'pabsdh4', 'pbsh', 'ps'] },
 ];
 const BARS = 8, HEX = { c: 12 };
 
@@ -45,10 +53,14 @@ export function player(ctx, out, onsong = () => {}) {
       k.frequency.setValueAtTime(cut, t); k.frequency.linearRampToValueAtTime(cut * 2, t + len * 0.6); k.frequency.linearRampToValueAtTime(cut, end);
       notes.forEach((m, i) => { const p = pan((i % 2 ? 1 : -1) * 0.5, k); osc('sawtooth', hz(m), t, end, p, -7); osc('sawtooth', hz(m), t, end, p, 7); });
     },
-    bass(t, len, m, cut) {
+    sub(t, len, m, from) { // felt more than heard; the quiet overtones carry it on small speakers
+      const e = env(t, 0.02, len - 0.09, 0.07, 1, pump), f = hz(m), end = t + len + 0.02;
+      for (const [k, v] of [[1, 0.23], [2, 0.045], [3, 0.018]]) { const g = ctx.createGain(); g.gain.value = v; g.connect(e); const o = osc('sine', f * k, t, end, g); o.frequency.setValueAtTime(hz(from) * k, t); o.frequency.exponentialRampToValueAtTime(f * k, t + 0.09); }
+    },
+    bass(t, len, m, cut, thin) {
       const e = env(t, 0.006, len * 0.5, len * 0.5, 0.12, pump), end = t + len * 1.1, k = filter('lowpass', cut, e, 3);
       k.frequency.setValueAtTime(cut * 1.8, t); k.frequency.exponentialRampToValueAtTime(cut * 0.5, t + len);
-      osc('sawtooth', hz(m), t, end, k, -4); osc('sine', hz(m), t, end, e);
+      osc('sawtooth', hz(m), t, end, k, -4); if (!thin) osc('sine', hz(m), t, end, e);
     },
     arp(t, len, m, side) {
       const e = env(t, 0.004, 0, len * 1.8, 0.13, pan(side, glue)), k = filter('lowpass', 2600, e, 2); e.connect(echo);
@@ -70,17 +82,19 @@ export function player(ctx, out, onsong = () => {}) {
     hat(t, hard) { burst(t, 'highpass', 7800, hard ? 0.07 : 0.035, hard ? 0.3 : 0.2, glue); },
   };
 
-  let song = null, n = 0, next = 0, kicks = [];
+  let song = null, low = 28, n = 0, next = 0, kicks = [];
   function load(i, t) { song = songs[i]; n = 0; next = t; echo.delayTime.setValueAtTime(60 / song.bpm * 0.75, t); onsong(song, t); }
   function step() {
-    const s = song, len = 60 / s.bpm / 4, i = n % 16, bar = Math.floor(n / 16), t = next + (i % 2 ? len * s.swing : 0), has = c => s.form[Math.floor(bar / BARS)].includes(c), [root, ...up] = s.chords[bar % BARS], lastBar = bar % BARS === BARS - 1;
+    const s = song, len = 60 / s.bpm / 4, i = n % 16, bar = Math.floor(n / 16), t = next + (i % 2 ? len * s.swing : 0), has = c => s.form[Math.floor(bar / BARS)].includes(c), [root, ...up] = (has('x') ? s.other : s.chords)[bar % BARS], lastBar = bar % BARS === BARS - 1;
     if (i === 0 && has('p')) play.pad(t, len * 16, up, s.cutoff);
     if (has('k') && (i === 0 || i === 10 && bar % 2)) play.keys(t, len * (i ? 6 : 12), up);
-    if (has('b') && s.bass[i] !== '.') { const r = root > 43 ? root - 12 : root; play.bass(t, len * 1.7, r + (HEX[s.bass[i]] ?? +s.bass[i]), s.cutoff); }
+    if (has('b') && s.bass[i] !== '.') { const r = root > 43 ? root - 12 : root; play.bass(t, len * 1.7, r + (HEX[s.bass[i]] ?? +s.bass[i]), s.cutoff, has('s')); }
+    if (has('s')) for (const [at, l] of s.sub) if (at === i) { const m = 24 + root % 12; play.sub(t, len * l, m, low); low = m; } // the lowest octave, sliding from the last note
     if (has('a') && s.arp[i] !== '.') play.arp(t, len, up[s.arp[i] % up.length] + 12, i % 4 ? 0.4 : -0.4);
     if (has('d')) { if (s.kick[i] === 'x') { play.kick(t); kicks.push(t); } if (s.snare[i] === 'x' || lastBar && i > 13) play.snare(t); }
     if (has('h') && s.hat[i] === 'x') play.hat(t, i % 4 === 2);
-    if (has('l')) for (const [at, m, l] of s.lead) if (at === n % (16 * BARS)) play.lead(t, len * l, m);
+    const tune = has('l') ? s.lead : s.tunes?.[Object.keys(s.tunes).find(has)];
+    if (tune) for (const [at, m, l] of tune) if (at === n % (16 * BARS)) play.lead(t, len * l, m);
     n++; next += len; if (n >= s.form.length * BARS * 16) load((songs.indexOf(s) + 1) % songs.length, next + 1.5); // then the next tape
   }
   return {
