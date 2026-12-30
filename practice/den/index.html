@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GhostHourLabs — The den</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root{--cyan:#00e5ff;--mag:#ff3cc8;--bg:#05060f;--line:#1c2a4a;--txt:#d7f6ff;--dim:#7fa3b8;--green:#3dffb0;--mono:"DejaVu Sans Mono",ui-monospace,Menlo,Consolas,monospace}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:var(--mono);overflow:hidden}
+  #room{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  #room.hot{cursor:pointer}
+  /* The real practice console, laid over the 3D screen while seated. */
+  iframe.shell{position:fixed;border:0;background:#04060f;visibility:hidden}
+  iframe.shell.on{visibility:visible}
+  #hud{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px;pointer-events:none}
+  #hud>*{pointer-events:auto}
+  button,.link{font:12px var(--mono);color:var(--dim);background:rgba(10,20,48,.88);border:1px solid var(--line);border-radius:8px;padding:8px 11px;cursor:pointer;text-decoration:none}
+  button:hover,button:focus-visible,.link:hover,.link:focus-visible{color:var(--cyan);border-color:var(--cyan);outline:0}
+  button.at{color:var(--cyan);border-color:var(--cyan)}
+  button.next:not(.at){color:#eafcff;border-color:var(--cyan);box-shadow:0 0 10px rgba(0,229,255,.45)}
+  button.done{color:var(--green);border-color:rgba(61,255,176,.6)}
+  #tip{white-space:pre-line;line-height:1.6;position:fixed;top:16px;left:50%;transform:translateX(-50%);max-width:92vw;font-size:12px;color:var(--dim);background:rgba(5,6,15,.78);border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-align:center;pointer-events:none}
+  body.seated #tip{display:none}
+  body:not(.seated):not(.visit) #stand{display:none}
+  body.visit:not([data-visit=game]) #tip,body.visit #stations,#jobs,#talk,#pad{display:none}
+  body[data-visit=board] #jobs{display:contents}
+  body[data-visit=talk] #talk{display:block}
+  #talk{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);width:min(560px,94vw);background:rgba(5,6,15,.8);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+  #log{max-height:118px;overflow:auto;line-height:1.45}
+  #log p{margin:0 0 5px}#log .you{color:var(--dim)}#log .you::before{content:"you: "}#log .ghost{color:var(--cyan)}#log .ghost::before{content:"ghost: "}
+  #chat{display:flex;gap:8px}
+  #say{flex:1;min-width:0;font:16px var(--mono);color:var(--txt);background:#04060f;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  #say:focus{outline:0;border-color:var(--cyan)}
+  @media (pointer:coarse){body[data-visit=game] #pad{display:flex;justify-content:space-between;position:fixed;left:14px;right:14px;bottom:64px;pointer-events:none}#pad button{pointer-events:auto;font-size:24px;width:72px;height:72px;touch-action:none;user-select:none}}
+  #room{filter:contrast(1.03)}
+  #lens{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.42) 100%)}
+  body.seated #lens{display:none}
+  #intro{position:fixed;inset:0;z-index:5;overflow:auto;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(320px,1fr);background:#05060f;transition:opacity .8s}
+  #intro.gone{opacity:0;pointer-events:none}
+  #film{width:100%;aspect-ratio:1;max-height:100vh;object-fit:contain;position:sticky;top:0;align-self:center;-webkit-mask-image:linear-gradient(transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(transparent,#000 5%,#000 95%,transparent)}
+  #menu{align-self:center;padding:28px clamp(18px,4vw,64px) 28px clamp(18px,3vw,48px);max-width:620px}
+  #menu small{color:var(--mag);letter-spacing:.3em;font-size:12px;text-transform:uppercase}
+  #menu h1{font-size:clamp(24px,3vw,38px);line-height:1.15;margin:10px 0 20px;color:#eafcff;font-style:italic;text-shadow:0 0 18px rgba(0,229,255,.6)}
+  #picks{display:grid;gap:12px}
+  #picks button{display:grid;gap:7px;text-align:left;padding:15px 17px;line-height:1.5;font-size:13px;color:#a9c6d8;border-radius:12px}
+  #picks b{font-size:17px;color:#f2fbff}#picks i{font-style:normal;font-size:12px;color:var(--mag)}
+  #picks button:hover,#picks button:focus-visible,#picks button.at{border-color:var(--cyan);background:#0d1c42;box-shadow:0 0 18px rgba(0,229,255,.25)}
+  #menu p{font-size:12px;color:var(--dim);margin:16px 0 0;line-height:1.6}#menu a{color:var(--cyan)}
+  #loading{opacity:0}#intro.chosen #loading{opacity:1;color:var(--cyan)}
+  @media(max-width:820px){#intro{grid-template-columns:1fr}#film{height:42vh;position:static}#menu{padding:8px 18px 28px}}
+  #nogl{display:none;z-index:6;position:fixed;inset:0;place-content:center;text-align:center;gap:16px;padding:24px;background:var(--bg)}
+</style>
+</head>
+<body>
+<canvas id="room" aria-label="Hacker den with five workstations. Use the numbered buttons to sit down at one."></canvas>
+<div id="lens"></div>
+<section id="intro" aria-label="Choose what to start with">
+  <video id="film" src="assets/intro.mp4" poster="poster.jpg" muted loop playsinline preload="auto" aria-hidden="true"></video>
+  <div id="menu">
+    <small>GhostHourSec // Labs</small>
+    <h1>Where do you want to start?</h1>
+    <p style="margin-bottom:14px"><label><input type="checkbox" id="hush" checked> Sound and music in the room</label></p>
+    <div id="picks"></div>
+    <p>Everything happens on the screens in the room. You can change your mind at the job board inside. Authorized educational labs only.</p>
+    <p>Slow computer, phone or no 3D? <a href="../index.html">Asterisk without the room</a> · <a href="https://ghosthourlabs.github.io/ghosthoursec-ctf/">warm-up without the room</a></p>
+    <p id="loading" role="status">Unlocking the door…</p>
+  </div>
+</section>
+<div id="tip">WASD / arrows to walk · drag to look · click a monitor (or press 1–5) to sit down · T to talk · click things to use them</div>
+<div id="pad"><button data-k="l" aria-label="Left">◀</button><button data-k="f" aria-label="Fire">●</button><button data-k="r" aria-label="Right">▶</button></div>
+<section id="talk" aria-label="Talk to the hologram"><div id="log" aria-live="polite"></div><form id="chat"><input id="say" maxlength="160" autocomplete="off" placeholder="Say something… (English or Swedish)" aria-label="Say something to the hologram"><button>Say</button></form></section>
+<nav id="hud" aria-label="Workstations">
+  <span id="stations"></span>
+  <span id="jobs"></span>
+  <button id="stand">Back (Esc)</button>
+  <button id="sound" aria-pressed="false">Sound off</button>
+  <a class="link" id="classic" href="../index.html">Classic view</a>
+</nav>
+<div id="nogl"><p>This browser cannot draw the 3D room.</p><a class="link" href="../index.html">Open the classic view</a></div>
+<script type="module" src="den.js"></script>
+</body>
+</html>
