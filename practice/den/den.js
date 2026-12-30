@@ -6,6 +6,7 @@
  * laid exactly over that monitor so typing, selection and scrolling are native.
  */
 import * as T from './three.min.js';
+import { makeTerminal } from './terminal.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('room'), frame = $('shell');
@@ -187,8 +188,8 @@ function flicker() {
   leds.instanceColor.needsUpdate = true;
 }
 
-const INK = { g: '#3dffb0', c: '#00e5ff', m: '#ff3cc8', a: '#ffc857', r: '#ff4f6d', d: '#7fa3b8', ok: '#3dffb0', b: '#eafcff' };
 let lab = null;      // { win, doc, term, A, S, CWD }
+const used = new Set(), dirty = new Set(); // monitors someone has sat at; monitors to repaint
 let active = 0;      // workstation that owns the shell right now
 
 /* ---------- workstations: only the parts that change ---------- */
@@ -253,41 +254,42 @@ const sessions = []; // per-workstation shell position; files and progress are s
 const copy = o => JSON.parse(JSON.stringify(o));
 
 function paintScreen(c, w, h, i) {
-  c.fillStyle = '#04060f'; c.fillRect(0, 0, w, h);
-  c.font = '19px "DejaVu Sans Mono",monospace'; c.textBaseline = 'top';
-  const cols = 84, rows = [];
-  if (!lab || !lab.term.querySelector('.line[data-mon="' + i + '"]')) { // nobody has sat here yet
+  c.fillStyle = '#101010'; c.fillRect(0, 0, w, h); c.textBaseline = 'top';
+  if (!lab || !used.has(i)) { // nobody has sat here yet
     const sky = c.createLinearGradient(0, 0, w, h); sky.addColorStop(0, '#0c1740'); sky.addColorStop(0.55, '#251548'); sky.addColorStop(1, '#4a1742'); c.fillStyle = sky; c.fillRect(0, 0, w, h);
     c.strokeStyle = 'rgba(160,190,255,.10)'; c.lineWidth = 2; for (let r = 60; r < 900; r += 46) { c.beginPath(); c.arc(w * 0.78, h * 1.05, r, 0, 7); c.stroke(); }
     c.textAlign = 'center'; c.fillStyle = '#e6ecff'; c.font = '300 128px "DejaVu Sans",Inter,"Segoe UI",sans-serif'; c.fillText(new Date().toTimeString().slice(0, 5), w / 2, 190);
     c.font = '30px "DejaVu Sans",Inter,"Segoe UI",sans-serif'; c.fillStyle = 'rgba(214,224,255,.75)'; c.fillText(label(i), w / 2, 345); c.fillStyle = 'rgba(255,255,255,.10)'; c.fillRect(w / 2 - 130, 412, 260, 44); c.fillStyle = 'rgba(230,236,255,.7)'; c.font = '20px "DejaVu Sans",Inter,"Segoe UI",sans-serif'; c.fillText('sit down to unlock', w / 2, 424);
     c.textAlign = 'left'; return;
   }
-  if (lab) for (const el of [...lab.term.querySelectorAll('.line[data-mon="' + i + '"]')].slice(-24)) {
-    const ink = INK[el.classList[1]] || '#d7f6ff';
-    for (const part of el.textContent.split('\n')) for (let p = 0; p === 0 || p < part.length; p += cols) rows.push([part.slice(p, p + cols), ink]);
-  }
-  const shown = rows.slice(-22);
-  shown.forEach(([t, ink], r) => { c.fillStyle = ink; c.fillText(t, 22, 20 + r * 26); });
-  c.fillStyle = '#00e5ff'; c.fillRect(22, 24 + shown.length * 26, 11, 18);
+  c.fillStyle = '#2d2d2d'; c.fillRect(0, 0, w, 34); c.fillStyle = '#d6d6d6'; c.font = '600 17px "DejaVu Sans","Segoe UI",sans-serif'; c.textAlign = 'center'; c.fillText(lab.tty.title(i), w / 2, 8); c.textAlign = 'left';
+  c.font = '19px "DejaVu Sans Mono",monospace'; const cw = c.measureText('M').width, rows = lab.tty.rows(i, Math.floor((w - 20) / cw), Math.floor((h - 46) / 24));
+  rows.forEach((row, r) => row.forEach(([t, ink, at]) => { c.fillStyle = ink; c.fillText(t, 10 + at * cw, 41 + r * 24); }));
+  const last = rows.at(-1), end = last.length ? last.at(-1)[2] + last.at(-1)[0].length : 0;
+  c.strokeStyle = '#d3d7cf'; c.lineWidth = 1.5; c.strokeRect(10 + end * cw, 40 + (rows.length - 1) * 24, cw, 21);
 }
 const SESSION = ['box', 'mode', 'ami', 'rsup', 'hop'];
 function snapshot() { const s = { cwd: copy(lab.CWD) }; SESSION.forEach(k => s[k] = copy(lab.A[k])); return s; }
+function swap(i) {
+  sessions[active] = snapshot();
+  const s = copy(sessions[i] || sessions.fresh);
+  SESSION.forEach(k => lab.A[k] = s[k]); Object.assign(lab.CWD, s.cwd); active = i;
+}
+// Let something that belongs to workstation i happen there, even if you have moved on.
+function within(i, fn) {
+  if (i === active) return fn();
+  const here = active; swap(i);
+  try { return fn(); } finally { swap(here); }
+}
 function own(i) { // hand the shell to workstation i
   if (!lab) return;
-  if (i !== active) {
-    sessions[active] = snapshot();
-    const s = copy(sessions[i] || sessions.fresh);
-    SESSION.forEach(k => lab.A[k] = s[k]); Object.assign(lab.CWD, s.cwd);
-    active = i; lab.win.setPS1();
-  }
-  lab.filter.textContent = '#term .line:not([data-mon="' + i + '"]){display:none}';
-  lab.term.scrollTop = lab.term.scrollHeight;
+  if (i !== active) { const from = active; lab.tty.leave(from); swap(i); lab.tty.enter(i); lab.win.setPS1(); views[from].screen.redraw(); }
+  lab.tty.show(i);
 }
 // Up close the neon frame would drown the text, so it dims for whoever sits there.
 function glowRim(i) { views[i].rim.color.copy(hdr(solved[STATIONS[i].id] ? GREEN : EDGE[i], seated === i ? 0.5 : 2)); views[i].light.intensity = solved[STATIONS[i].id] ? 0.5 : 0.12; }
 function sync() {
-  views[active].screen.redraw();
+  dirty.forEach(i => views[i].screen.redraw()); dirty.clear();
   const now = lab.S.solved || {};
   if (JSON.stringify(now) === JSON.stringify(solved)) return;
   solved = copy(now); sign.redraw();
@@ -302,24 +304,19 @@ function release(doc) { doc.getElementById('cmd')?.blur(); frame.blur(); window.
 async function connect() {
   const win = frame.contentWindow, doc = frame.contentDocument;
   for (let n = 0; n < 200 && !win.eval('typeof DATA!=="undefined"&&!!DATA'); n++) await new Promise(r => setTimeout(r, 50));
-  const style = doc.createElement('style'), filter = doc.createElement('style');
-  style.textContent = '#splash,#trackpick,#topbar,#dock,#mobilenote,#staticbg,.titlebar,.brief,.window:not(#win-asterisk){display:none!important}' +
-    '#desktop{inset:0!important;padding:0!important}#win-asterisk{display:flex!important;position:fixed!important;inset:0!important;width:auto!important;height:auto!important;margin:0!important;border:0!important;border-radius:0!important}';
-  doc.head.append(style, filter);
   const term = doc.getElementById('term');
-  new win.MutationObserver(ms => {
-    ms.forEach(m => m.addedNodes.forEach(n => { if (n.dataset && !n.dataset.mon) n.dataset.mon = active; }));
-    if (lab) sync();
-  }).observe(term, { childList: true });
-  win.eval('BOOTED=true'); win.chooseTrack('voice');
+  lab = { win, doc, term, A: win.eval('A'), S: win.eval('S'), CWD: win.eval('CWD') };
+  lab.tty = makeTerminal(win, { mon: () => active, within, stand, changed: i => { dirty.add(i); if (dirty.size === 1) queueMicrotask(sync); } });
+  win.eval('BOOTED=true'); await win.chooseTrack('voice');
+  while (!win.eval('env()')) await new Promise(r => setTimeout(r, 50));
+  lab.CWD = win.eval('CWD'); // starting a track replaces it
   release(doc);
-  lab = { win, doc, term, filter, A: win.eval('A'), S: win.eval('S'), CWD: win.eval('CWD') };
   sessions.fresh = snapshot();
   doc.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); stand(); }
     else if (e.altKey && /^Digit[1-5]$/.test(e.code)) { e.preventDefault(); sit(+e.code[5] - 1); }
   }, true);
-  own(active); sync();
+  lab.tty.show(active); sync();
   if (seated !== null && !tween) showShell();
 }
 
@@ -343,7 +340,7 @@ function glide(to, done) {
 }
 function sit(i) {
   if (seated === i) return;
-  frame.classList.remove('on'); own(i); seated = i; document.body.classList.add('seated');
+  frame.classList.remove('on'); used.add(i); own(i); seated = i; document.body.classList.add('seated');
   buttons.forEach((b, n) => b.classList.toggle('at', n === i));
   views.forEach((_, n) => glowRim(n)); bloom.strength = 0.12;
   glide(seatPose(i), showShell);
@@ -357,12 +354,12 @@ function showShell() {
     return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight];
   });
   Object.assign(frame.style, { left: a[0] + 'px', top: a[1] + 'px', width: b[0] - a[0] + 'px', height: b[1] - a[1] + 'px' });
-  frame.classList.add('on'); lab.term.scrollTop = lab.term.scrollHeight;
+  frame.classList.add('on'); lab.tty.bottom();
   frame.focus(); lab.doc.getElementById('cmd').focus();
 }
 function stand() {
   if (seated === null) return;
-  const s = STATIONS[seated]; seated = null; views.forEach((_, n) => glowRim(n)); bloom.strength = 0.28;
+  const s = STATIONS[seated]; views[seated].screen.redraw(); seated = null; views.forEach((_, n) => glowRim(n)); bloom.strength = 0.28;
   frame.classList.remove('on'); release(frame.contentDocument);
   document.body.classList.remove('seated'); buttons.forEach(b => b.classList.remove('at'));
   Object.assign(me, { x: s.x + Math.sin(s.ry) * 1.5, z: s.z + Math.cos(s.ry) * 1.5, yaw: s.ry, pitch: -0.08 });

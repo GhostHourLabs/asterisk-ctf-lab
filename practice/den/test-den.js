@@ -25,7 +25,14 @@ const slow = /tcpdump|dtls-mitm|arpspoof|transcribe|^$/;
   await sit(1); await type(['nmap -sU -sV -p 5060 --script sip-methods 10.13.37.10', submit('recon')]);
   await sit(2); await type(['nc 10.13.37.10 5038']); const inside = await prompt();
   await sit(3); check(await prompt() !== inside, 'each workstation keeps its own prompt');
-  await type(['ssh ctf@dumper', 'tcpdump -i eth0 -w lab.pcap', 'exit', 'scp ctf@dumper:/var/captures/lab.pcap ~/captures/', 'tshark -r ~/captures/lab.pcap -V -Y "sip||sdp"',
+  const live = () => lab.textContent('#live'), lines = n => lab.evaluate(n => [...document.querySelectorAll(`#term .line[data-mon="${n}"]`)].map(l => l.textContent), n - 1);
+  await page.keyboard.type('cat eng'); await page.keyboard.press('Tab'); check(/cat engagement\.txt/.test(await live()), 'Tab completes file names');
+  await page.keyboard.press('Control+c'); check(/\^C$/.test((await lines(3)).at(-1)) && !/cat/.test(await live()), 'Ctrl+C drops the line');
+  await type(['cd captures', 'cd', 'ssh ctf@dumper']);
+  await page.keyboard.type('tcpdump -i eth0 -w lab.pcap'); await page.keyboard.press('Enter'); check(!(await live()).includes('$'), 'no prompt while a command runs');
+  await sit(4); check(/:~\$/.test(await live()), 'a new workstation starts in the home directory'); await page.waitForTimeout(1200);
+  check((await lines(4)).length === 0 && (await lines(3)).some(l => /packets captured/.test(l)), 'late output lands on the monitor where it was started');
+  await sit(3); await type(['exit', 'scp ctf@dumper:/var/captures/lab.pcap ~/captures/', 'tshark -r ~/captures/lab.pcap -V -Y "sip||sdp"',
     'srtp-decrypt --pcap ~/captures/lab.pcap --key ' + data.calls.sdes.inline_key + ' --out loot/sdes.pcap', 'rtp-extract loot/sdes.pcap --out loot/stream-0.wav', 'transcribe loot/stream-0.wav', submit('sdes')]);
   await sit(2); check(await prompt() === inside, 'a session is still open when you come back');
   await type(['Action: Login', 'Username: ' + data.ami.user, 'Secret: ' + data.ami.secret, '', 'exit', submit('cti')]);
