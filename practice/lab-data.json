@@ -1,5 +1,5 @@
 {
-  "_comment": "Simulation model for the GhostHourLabs browser lab. Flag plaintext is NOT shipped: each flag is base64-wrapped and only surfaces after you perform the real recovery steps, and submit() verifies a SHA-256. This is PRACTICE data. The scored event runs on the real QEMU lab + CTFd, which is worth more points. Two tracks: 'voice' = direct voice-net foothold (the classic 5 stages); 'breach' = assumed-breach chain (office01 -> voiceops01 -> PBX) plus a blue-team hardening capstone.",
+  "_comment": "Simulation model for the GhostHourLabs browser practice range. Flag plaintext is NOT shipped (base64-wrapped + SHA-256 verified on submit). This is PRACTICE only; the scored event runs on the real QEMU lab + CTFd. NOTE: a browser sim is entirely client-side, so the intermediate values it must check against (keys, hashes, lab passwords) necessarily live here. Real scoring/anti-cheat is enforced server-side on CTFd, not in this file.",
   "net": {
     "voice":  { "cidr": "10.13.37.0/24", "note": "voice segment: PBX, dumper, voice-ops jumphost" },
     "office": { "cidr": "10.13.20.0/24", "note": "corporate segment: workstations, the voice-ops jumphost (office leg)" }
@@ -14,10 +14,10 @@
   "sip": {
     "server_banner": "Asterisk PBX 18.9.0(GHOSTHOUR-EDU)",
     "extensions": [
-      { "ext": "120", "auth": "reqauth", "note": "SDES caller" },
-      { "ext": "121", "auth": "reqauth", "note": "DTLS caller" },
-      { "ext": "700", "auth": "noauth", "note": "secure callee (SDES)" },
-      { "ext": "701", "auth": "noauth", "note": "secure callee (DTLS-SRTP)" }
+      { "ext": "120", "auth": "reqauth", "note": "caller" },
+      { "ext": "121", "auth": "reqauth", "note": "caller" },
+      { "ext": "700", "auth": "noauth", "note": "secure endpoint" },
+      { "ext": "701", "auth": "noauth", "note": "secure endpoint" }
     ]
   },
   "ami": { "port": 5038, "banner": "Asterisk Call Manager/7.0.3", "user": "admin", "secret": "amp111" },
@@ -31,17 +31,12 @@
     "rsupport": {
       "port": 7070,
       "banner": "GhostHour RemoteSupport Agent v2.3",
-      "svc_user": "support",
-      "note": "DIAG/PING pass the host argument to a shell un-sanitised (command injection)."
+      "svc_user": "support"
     },
     "loot": {
       "cred_path": "/opt/deploy/provision.sh",
       "voipadmin_user": "voipadmin",
       "voipadmin_secret": "Vo1ceOps!2024"
-    },
-    "hardening": {
-      "controls": ["rsupportd", "voipadmin-cred", "dtls-verify"],
-      "note": "Three indicators, three controls: stop the vulnerable agent, rotate the leaked credential, turn on PBX DTLS fingerprint verification."
     }
   },
   "flags": {
