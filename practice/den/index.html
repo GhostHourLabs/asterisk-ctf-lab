@@ -23,12 +23,18 @@
   #tip{position:fixed;top:16px;left:50%;transform:translateX(-50%);max-width:92vw;font-size:12px;color:var(--dim);background:rgba(5,6,15,.78);border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-align:center;pointer-events:none}
   body.seated #tip{display:none}
   body:not(.seated) #stand{display:none}
+  #room{filter:contrast(1.03)}
+  #lens{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.42) 100%)}
+  body.seated #lens{display:none}
+  #loading{position:fixed;inset:0;display:grid;place-content:center;background:#05060f;color:var(--dim);font-size:13px;padding:24px;text-align:center}
   #nogl{display:none;position:fixed;inset:0;place-content:center;text-align:center;gap:16px;padding:24px;background:var(--bg)}
 </style>
 </head>
 <body>
 <canvas id="room" aria-label="Hacker den with five workstations. Use the numbered buttons to sit down at one."></canvas>
 <iframe id="shell" src="../index.html" title="Practice console"></iframe>
+<div id="lens"></div>
+<div id="loading" role="status">Unlocking the door…</div>
 <div id="tip">WASD / arrows to walk · drag to look · click a monitor (or press 1–5) to sit down · Esc to stand up</div>
 <nav id="hud" aria-label="Workstations">
   <span id="stations"></span>
