@@ -14,7 +14,7 @@ Asterisk console without the room, for computers that cannot draw it. Practice o
 - `terminal.js` gives the console the look and keys of an ordinary terminal window (prompt after the output, block cursor, Tab, Ctrl+C, per-monitor history). It wraps the engine's `out`, `run`, `setPS1`, `echoCmd`, `setTimeout`, `C.ls` and `C.clear`; the classic page does not use it.
 - `hologram.js` shows the mascot (`assets/robot.glb`) on the floor projector. It looks at the visitor and cheers for flags. If it cannot load, the room works without it.
 - `talk.js` is what it can say: a list of rules in English and Swedish, not an AI service. Nothing typed is sent anywhere. **Never add hints, answers or addresses to it.**
-- `city.js` draws the view and the rain on the glass, `game.js` is the arcade game, `sound.js` makes all sound in the browser and `music.js` holds the three tapes in the boombox, played live from notes. Both start with the visitor's first click; the switch is in the intro and at the bottom of the room, and the choice is remembered.
+- `city.js` draws the view and the rain on the glass, `game.js` is the arcade game, `sound.js` makes all sound in the browser and `music.js` holds the tapes in the boombox, played live from notes. Both start with the visitor's first click; the switch is in the intro and at the bottom of the room, and the choice is remembered.
 - Test: `node den/test-den.js` solves the five flags, `node den/test-jobs.js` makes the choice in the intro and solves assumed breach and the warm-up, `node den/test-room.js` uses everything else, `node den/test-sound.js` checks the mouse, sound and music (see the top of each file).
 
 ## Rebuilding the room

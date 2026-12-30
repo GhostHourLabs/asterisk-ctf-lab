@@ -17,8 +17,8 @@ let bad = 0; const errors = [], ok = (c, t) => { console.log((c ? 'ok   ' : 'FAI
   const drag = async (dx, dy) => { const a = await p.evaluate(() => ({ ...__t.me })); await p.mouse.move(450, 250); await p.mouse.down(); await p.mouse.move(450 + dx, 250 + dy, { steps: 4 }); await p.mouse.up(); const z = await p.evaluate(() => ({ ...__t.me })); return [z.yaw - a.yaw, z.pitch - a.pitch]; };
   ok((await drag(100, 0))[0] < 0, 'mouse to the right looks to the right'); ok((await drag(-100, 0))[0] > 0, 'mouse to the left looks to the left');
   ok((await drag(0, -80))[1] > 0, 'mouse up looks up'); ok((await drag(0, 80))[1] < 0, 'mouse down looks down');
-  const tapes = []; for (let i = 0; i < 4; i++) { await p.evaluate(() => __t.touch('boombox')); tapes.push(await playing() ? await title() : 'off'); }
-  ok(tapes.join() === 'Rain on tape,Cold trace,off,Night shift', 'the boombox changes tape: ' + tapes.join(', '));
+  const tapes = []; for (let i = 0; i < 5; i++) { await p.evaluate(() => __t.touch('boombox')); tapes.push(await playing() ? await title() : 'off'); }
+  ok(tapes.join() === 'Rain on tape,Cold trace,Cold trace (last call),off,Night shift', 'the boombox changes tape: ' + tapes.join(', '));
   await p.click('#sound'); await p.waitForTimeout(400); ok(await label() === 'Sound off' && !await playing(), 'the switch silences everything');
   await p.reload(); await inside(); await p.waitForTimeout(3500); await p.mouse.click(450, 60); await p.waitForTimeout(500);
   ok(await label() === 'Sound off' && !await playing(), 'the choice is remembered');
