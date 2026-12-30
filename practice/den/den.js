@@ -242,7 +242,11 @@ function guide(now) {
 /* ---------- small moving things ---------- */
 const props = {}; // meshes from the model that move: cat, cattail, speaker
 const clock = [[0.075, 0.008], [0.105, 0.005]].map(([len, w], i) => { const hub = group(-ROOM.x + 0.026 + i * 0.002, 2.28, 2.0, Math.PI / 2), hand = box(hub, w, len, 0.002, 0, len / 2 - 0.012, 0, new T.MeshBasicMaterial({ color: 0x0c0c10 })), arm = new T.Group(); hub.add(arm); arm.add(hand); return arm; });
-function setClock() { const d = new Date(), m = d.getMinutes() + d.getSeconds() / 60; clock[0].rotation.z = -(d.getHours() % 12 + m / 60) / 12 * Math.PI * 2; clock[1].rotation.z = -m / 60 * Math.PI * 2; }
+let shown = new Date().getMinutes(); // the minute that the screens show
+function setClock() {
+  const d = new Date(), m = d.getMinutes() + d.getSeconds() / 60; clock[0].rotation.z = -(d.getHours() % 12 + m / 60) / 12 * Math.PI * 2; clock[1].rotation.z = -m / 60 * Math.PI * 2;
+  if (d.getMinutes() !== shown) { shown = d.getMinutes(); lcd.redraw(); views.forEach(v => v.screen.redraw()); }
+}
 const lava = new T.Mesh(new T.CylinderGeometry(0.021, 0.033, 0.175, 28, 1, true), new T.ShaderMaterial({ uniforms: { time: { value: 0 } }, vertexShader: 'varying vec2 vU; varying vec3 vN, vV; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
   fragmentShader: `varying vec2 vU; varying vec3 vN, vV; uniform float time; void main(){ float face = dot(normalize(vN), normalize(vV)), x = sqrt(max(0., 1. - face * face)) * sign(vN.x), m = .035 / (vU.y * vU.y + .02) + .02 / ((1. - vU.y) * (1. - vU.y) + .03);
     for (int i = 0; i < 5; i++) { float k = float(i); vec2 c = vec2(sin(time * .21 + k * 2.1) * .35, .5 + .47 * sin(time * (.13 + k * .031) + k * 1.7)), d = vec2(x - c.x, (vU.y - c.y) * 3.1); m += (.05 + .018 * k) / (dot(d, d) + .02); }
@@ -603,24 +607,31 @@ canvas.addEventListener('pointerup', e => {
 });
 canvas.addEventListener('pointercancel', () => { grab = null; });
 
+let roll = 0; // metres that the mouse wheel still has to walk
+addEventListener('wheel', e => {
+  if (e.ctrlKey || seated !== null || visit || tween || intro) return; e.preventDefault(); // ctrl + wheel is the browser's zoom
+  roll = Math.max(-1.5, Math.min(1.5, roll - e.deltaY * [1, 33, 400][e.deltaMode] * 0.0045));
+}, { passive: false });
 function walk(dt) {
   const f = held.has('f') - held.has('b'), r = held.has('r') - held.has('l');
-  if (f || r) {
-    const k = 2.4 * dt / Math.hypot(f, r), sin = Math.sin(me.yaw), cos = Math.cos(me.yaw);
-    me.x += (-sin * f + cos * r) * k; me.z += (-cos * f - sin * r) * k;
-    for (const s of STATIONS) { // keep out of the desks
-      const dx = me.x - s.x, dz = me.z - s.z, d = Math.hypot(dx, dz);
-      if (d < 1 && d > 0) { me.x = s.x + dx / d; me.z = s.z + dz / d; }
-    }
-    const hx = me.x - HOLO.x, hz = me.z - HOLO.z, hd = Math.hypot(hx, hz); if (hd < 0.85 && hd > 0) { me.x = HOLO.x + hx / hd * 0.85; me.z = HOLO.z + hz / hd * 0.85; }
-    for (const [x0, x1, z0, z1] of BLOCKS) if (me.x > x0 && me.x < x1 && me.z > z0 && me.z < z1) {
-      const out = [[me.x - x0, 'x', x0], [x1 - me.x, 'x', x1], [me.z - z0, 'z', z0], [z1 - me.z, 'z', z1]].sort((a, b) => a[0] - b[0])[0]; me[out[1]] = out[2];
-    }
-    me.x = Math.max(-ROOM.x + 0.4, Math.min(ROOM.x - 0.4, me.x));
-    if (me.x > 0.95 && me.x < 1.77) me.z = Math.max(-2.1, me.z); // the antenna's tripod
-    me.z = Math.max(-ROOM.z + 0.9, Math.min(ROOM.z - 0.4, me.z));
-  }
+  if (f || r) step(f, r, 2.4 * dt);
+  if (roll) { let d = roll * (1 - Math.exp(-9 * dt)); roll = Math.abs(roll) < 0.004 ? 0 : roll - d; for (; Math.abs(d) > 0.1; d -= Math.sign(d) * 0.1) step(Math.sign(d), 0, 0.1); if (d) step(Math.sign(d), 0, Math.abs(d)); } // short steps, so that nothing is walked through
   place({ ...me, y: EYE });
+}
+function step(f, r, far) {
+  const k = far / Math.hypot(f, r), sin = Math.sin(me.yaw), cos = Math.cos(me.yaw);
+  me.x += (-sin * f + cos * r) * k; me.z += (-cos * f - sin * r) * k;
+  for (const s of STATIONS) { // keep out of the desks
+    const dx = me.x - s.x, dz = me.z - s.z, d = Math.hypot(dx, dz);
+    if (d < 1 && d > 0) { me.x = s.x + dx / d; me.z = s.z + dz / d; }
+  }
+  const hx = me.x - HOLO.x, hz = me.z - HOLO.z, hd = Math.hypot(hx, hz); if (hd < 0.85 && hd > 0) { me.x = HOLO.x + hx / hd * 0.85; me.z = HOLO.z + hz / hd * 0.85; }
+  for (const [x0, x1, z0, z1] of BLOCKS) if (me.x > x0 && me.x < x1 && me.z > z0 && me.z < z1) {
+    const out = [[me.x - x0, 'x', x0], [x1 - me.x, 'x', x1], [me.z - z0, 'z', z0], [z1 - me.z, 'z', z1]].sort((a, b) => a[0] - b[0])[0]; me[out[1]] = out[2];
+  }
+  me.x = Math.max(-ROOM.x + 0.4, Math.min(ROOM.x - 0.4, me.x));
+  if (me.x > 0.95 && me.x < 1.77) me.z = Math.max(-2.1, me.z); // the antenna's tripod
+  me.z = Math.max(-ROOM.z + 0.9, Math.min(ROOM.z - 0.4, me.z));
 }
 
 function resize() {
@@ -671,8 +682,8 @@ renderer.setAnimationLoop(now => {
     const w = tween; w.t = Math.min(1, Math.max(0, (now - w.start) / 800)); // wall clock, so slow GPUs still arrive on time
     const k = w.t * w.t * (3 - 2 * w.t), p = {};
     for (const key in w.from) p[key] = w.from[key] + (w.to[key] - w.from[key]) * k;
-    place(p); if (w.t === 1) { tween = null; w.done(); }
-  } else if (seated === null && !visit) walk(dt);
+    roll = 0; place(p); if (w.t === 1) { tween = null; w.done(); }
+  } else if (seated === null && !visit) walk(dt); else roll = 0;
   if (!calm && now - blink > 90) { blink = now; phase += 0.12; flicker(); scope.redraw(); }
   if (visit === 'game' || (seated === null && !calm && now - drawnAt > 60)) { for (let k = Math.min(0.1, (now - drawnAt) / 1000); k > 0; k -= 1 / 60) game.step(Math.min(k, 1 / 60)); drawnAt = now; arcade.redraw(); }
   animate(now); guide(now);
