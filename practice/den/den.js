@@ -108,13 +108,31 @@ function surface(src, map) {
 }
 const GLOWS = { neon_mag: [MAG, 2.2], neon_cyan: [CYAN, 2.8], neon_edge: [MAG, 1.5], neon_ring: [CYAN, 2.2], bulb: [0xffb46a, 7], exit: [0x2bff8a, 1.5] };
 let dryFloor = null;
+// The cat is made of overlapping shapes, and points hidden inside a neighbour are stored black.
+// Each point takes the light of the brighter points around it that face the same way.
+function evenLight(o) {
+  const { position: p, normal: m, color: c } = o.geometry.attributes, n = p.count, P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), out = new Float32Array(n * 3), v = new T.Vector3();
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).toArray(P, i * 3); v.fromBufferAttribute(m, i).normalize().toArray(N, i * 3); v.fromBufferAttribute(c, i).toArray(C, i * 3);
+  }
+  for (let i = 0; i < n * 3; i += 3) {
+    let sum = 1e-9, r = C[i] * 1e-9, g = C[i + 1] * 1e-9, b = C[i + 2] * 1e-9;
+    for (let j = 0; j < n * 3; j += 3) {
+      const x = P[i] - P[j], y = P[i + 1] - P[j + 1], z = P[i + 2] - P[j + 2], d = x * x + y * y + z * z; if (d > 0.01) continue;
+      const face = N[i] * N[j] + N[i + 1] * N[j + 1] + N[i + 2] * N[j + 2]; if (face <= 0) continue;
+      const w = Math.exp(-d / 0.0018) * face * face * (C[j] + C[j + 1] + C[j + 2]) ** 3; sum += w; r += C[j] * w; g += C[j + 1] * w; b += C[j + 2] * w;
+    }
+    out[i] = r / sum; out[i + 1] = g / sum; out[i + 2] = b / sum;
+  }
+  return new T.Float32BufferAttribute(out, 3);
+}
 async function furnish() {
   const [gltf, info] = await Promise.all([new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder).loadAsync('assets/den.glb'), fetch('assets/den.json').then(r => r.json())]);
   const made = {}, meshes = []; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
   for (const o of meshes) {
     const g = o.geometry, n = o.material.name;
     if (n === 'cat' || n === 'cattail' || n === 'speaker') { // moves about its own middle
-      o.material = surface(o.material, null); if (n !== 'speaker') o.material.color.multiplyScalar(2.6); g.setAttribute('stored', g.attributes.color); g.deleteAttribute('color'); scene.attach(o); const holder = new T.Group(); scene.add(holder);
+      o.material = surface(o.material, null); if (n !== 'speaker') o.material.color.multiplyScalar(2.6); g.setAttribute('stored', n === 'speaker' ? g.attributes.color : evenLight(o)); g.deleteAttribute('color'); scene.attach(o); const holder = new T.Group(); scene.add(holder);
       if (n === 'cattail') { holder.position.set(0.48, 0, 2.73); holder.updateMatrixWorld(); holder.attach(o); } else holder.attach(o); props[n] = holder; continue;
     }
     if (GLOWS[n]) { o.material = neon(...GLOWS[n]); scene.attach(o); continue; }
