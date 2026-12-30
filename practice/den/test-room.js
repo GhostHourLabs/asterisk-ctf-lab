@@ -18,7 +18,7 @@ const BASE = (process.env.BASE || 'http://127.0.0.1:8099').replace(/\/$/, ''), S
   const say = async t => { await page.fill('#say', t); await page.press('#say', 'Enter'); return page.textContent('#log p:last-child'); };
   await page.keyboard.press('t'); await at('talk'); await page.waitForFunction(() => document.activeElement.id === 'say', null, { timeout: 20000 });
   check(await page.inputValue('#say') === '', 'the key that opens the chat is not typed into it');
-  check(/man page|written|know for sure|last command/i.test(await say('give me a hint please')), 'asks for a hint, gets a question back');
+  check(/man page|write down|know for sure|last command/i.test(await say('give me a hint please')), 'asks for a hint, gets a question back');
   check(/[åäö]/.test(await say('vem är du?')), 'answers in Swedish'); check(/^0 av 5/.test(await say('hur går det för mig?')), 'knows the progress');
   const data = JSON.stringify(await (await page.request.get(BASE + '/lab-data.json')).json()), talk = await (await page.request.get(BASE + '/den/talk.js')).text();
   check(!/\b\d+\.\d+\.\d+\.\d+\b|FLAG\{/.test(talk) && data.length > 0, 'no addresses or flags in what it can say');

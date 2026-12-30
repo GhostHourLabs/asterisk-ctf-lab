@@ -257,7 +257,7 @@ function animate(now) {
   const t = now / 1000; setClock(); if (calm) return; lava.material.uniforms.time.value = t;
   if (props.cat) { const k = 1 + Math.sin(t * 1.5) * 0.022; props.cat.scale.set(1, k, 1); props.cat.position.y = 0.425 * (1 - k); }
   if (props.cattail) props.cattail.rotation.y = Math.max(0, Math.sin(t * 0.37)) ** 6 * Math.sin(t * 5) * 0.12;
-  const beat = sound.playing() ? Math.abs(Math.sin(t * Math.PI * 104 / 60)) ** 3 : 0; if (props.speaker) props.speaker.position.z = -beat * 0.004;
+  if (props.speaker) props.speaker.position.z = -sound.pulse() * 0.004;
   const hot = t - brewed < 14 ? 1 : 0.35; steam.forEach((m, i) => { const f = (t * 0.22 + i / 7) % 1; m.position.set(3.67 + 0.02 * Math.sin(t + i * 2), 0.97 + f * 0.26, 1.78 + 0.02 * Math.cos(t * 0.8 + i)); m.scale.setScalar(0.4 + f); m.material.opacity = Math.sin(f * Math.PI) * 0.16 * hot; m.lookAt(camera.position); });
 }
 
@@ -513,7 +513,7 @@ let onward = 0; const mind = makeMind({ done: () => tally(flagsOf(job), solved),
 function converse(text) {
   if (!holo || !text.trim()) return; const { text: reply, act } = mind.answer(text); holo.say(reply, ['point', 'shrug', 'cheer', 'dance'].includes(act) ? act : 'idle');
   const log = $('log'); for (const [who, t] of [['you', text], ['ghost', reply]]) { const p = document.createElement('p'); p.className = who; p.textContent = t; log.append(p); } while (log.children.length > 6) log.firstChild.remove(); log.scrollTop = log.scrollHeight;
-  if (act === 'music') { if (!sound.audible()) $('sound').click(); sound.music(true); } if (act === 'coffee') { brewed = performance.now() / 1000; sound.coffee(); } if (act === 'phone') sound.phone();
+  if (act === 'music') { setSound(true); sound.music(true); } if (act === 'coffee') { brewed = performance.now() / 1000; sound.coffee(); } if (act === 'phone') sound.phone();
   clearTimeout(onward); // a new line cancels what the last one set in motion
   if (act === 'board' || act === 'game') onward = setTimeout(() => visit === 'talk' && go(act), 3200); if (act === 'bye') onward = setTimeout(() => visit === 'talk' && leave(), 2200);
 }
@@ -523,7 +523,7 @@ const KEYS = $('tip').textContent; let tipTimer = 0, TIP = KEYS;
 function tip(text, secs = 4) { $('tip').textContent = text || TIP; clearTimeout(tipTimer); if (text && secs) tipTimer = setTimeout(() => { $('tip').textContent = TIP; }, secs * 1000); }
 const TOUCH = { // what a click does, and what the pointer says about it
   holo: ['Talk to the hologram', () => go('talk')], game: ['PHREAKERS: click to play', () => go('game')], board: ['Job board: pick a CTF', () => go('board')],
-  boombox: ['Boombox', () => { if (!sound.audible()) $('sound').click(); tip(sound.music() ? 'Now playing: night shift' : 'Music off'); }],
+  boombox: ['Boombox', () => { const was = soundOn; setSound(true); tip(sound.music(was ? 'next' : true) ? `Now playing: ${sound.title()} · click again for the next tape` : 'Music off · click again to start it'); }],
   phone: ['Payphone', () => { sound.phone(); tip(sound.audible() ? 'The number you have dialed is listening.' : 'You lift the receiver. Turn the sound on to hear it.'); }],
   cat: ['Root, the cat', () => { sound.purr(); tip('Root purrs. She has seen worse operators.'); }], coffee: ['Coffee', () => { brewed = performance.now() / 1000; sound.coffee(); tip('Fresh cup. Back to work.'); }],
 };
@@ -593,7 +593,8 @@ canvas.addEventListener('pointermove', e => {
   if (!grab) { const w = visit ? null : aim(e); canvas.classList.toggle('hot', w !== null); if (w !== aim.last) { aim.last = w; if (TOUCH[w]) tip(TOUCH[w][0], 0); else if (!tipTimer || $('tip').textContent !== TIP) tip(''); } return; }
   if (visit) return;
   const dx = e.clientX - grab.x, dy = e.clientY - grab.y; grab.x = e.clientX; grab.y = e.clientY; grab.moved += Math.abs(dx) + Math.abs(dy);
-  me.yaw += dx * 0.004; me.pitch = Math.max(-1.1, Math.min(1.1, me.pitch + dy * 0.004));
+  const k = e.pointerType === 'touch' ? 0.004 : -0.004; // a mouse turns the head, as in a game; a finger pulls the picture along
+  me.yaw += dx * k; me.pitch = Math.max(-1.1, Math.min(1.1, me.pitch + dy * k));
 });
 canvas.addEventListener('pointerup', e => {
   const tap = grab && grab.moved < 6; grab = null;
@@ -630,7 +631,24 @@ function resize() {
 }
 addEventListener('resize', resize); place({ ...me, y: EYE }); resize();
 
-$('sound').onclick = () => { const on = sound.toggle(); $('sound').setAttribute('aria-pressed', on); $('sound').textContent = on ? 'Sound on' : 'Sound off'; };
+/* Sound and music start with the first click, unless the visitor has switched them off; the choice is remembered. */
+let soundOn = false, wantSound = localStorage.getItem('den_sound') !== 'off';
+function setSound(on, keep = true) {
+  soundOn = sound.power(on); if (keep) { wantSound = on; localStorage.setItem('den_sound', on ? 'on' : 'off'); }
+  $('sound').setAttribute('aria-pressed', soundOn); $('sound').textContent = soundOn ? 'Sound on' : 'Sound off';
+}
+$('sound').onclick = () => { const on = !soundOn; setSound(on); if (on) sound.music(true); }; 
+$('hush').checked = wantSound; $('hush').onchange = e => { wantSound = e.target.checked; localStorage.setItem('den_sound', wantSound ? 'on' : 'off'); };
+function firstTouch(e) {
+  if (e.target.closest?.('#intro label, #intro a, #sound') || intro && !e.target.closest?.('#picks')) return; // still choosing
+  removeEventListener('click', firstTouch, true); removeEventListener('keydown', firstTouch, true); if (wantSound && !soundOn) { setSound(true, false); sound.music(true); }
+}
+addEventListener('click', firstTouch, true); addEventListener('keydown', firstTouch, true);
+const BOX = { x: -1.02, z: ROOM.z - 0.24 };
+setInterval(() => { // the music comes from the boombox
+  if (!sound.playing()) return; const dx = BOX.x - camera.position.x, dz = BOX.z - camera.position.z, d = Math.hypot(dx, dz) || 1, y = camera.rotation.y;
+  sound.hear(Math.max(0, 1 - d / 6), (dx * Math.cos(y) - dz * Math.sin(y)) / d, seated !== null);
+}, 200);
 
 let last = 0, blink = 0, drawnAt = 0;
 function floorLight() { // where the floor sits in its light image, read off the model's corners

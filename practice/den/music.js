@@ -1,0 +1,91 @@
+/* The tapes in the boombox. Written for this room and played live by the browser: no recordings, no downloads.
+ * A song is a tempo, chords (one per bar), a bass and arpeggio pattern (16 steps to a bar), melodies and an
+ * arrangement: one word per eight bars, one letter per part that plays. p pad, b bass, a arpeggio, d drums,
+ * h hats, k keys, l lead. Notes are MIDI numbers. */
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+export const songs = [
+  { title: 'Night shift', bpm: 92, swing: 0, // slow synthwave in A minor
+    chords: [[45, 60, 64, 67, 71], [41, 60, 64, 67, 69], [48, 59, 62, 64, 67], [43, 59, 62, 66, 69], [45, 60, 64, 67, 71], [41, 60, 64, 65, 69], [38, 57, 60, 64, 65], [40, 59, 62, 64, 68]],
+    bass: '0.0.0.7.0.0.c.7.', arp: '0.2.3.1.4.2.3.1.', kick: 'x.....x.x.......', snare: '....x.......x...', hat: '..x...x...x...x.', cutoff: 700,
+    lead: [[0, 76, 6], [6, 74, 2], [8, 72, 8], [16, 69, 12], [32, 71, 6], [38, 72, 2], [40, 74, 8], [48, 71, 12], [64, 76, 6], [70, 79, 2], [72, 81, 8], [80, 79, 4], [84, 77, 4], [88, 76, 6], [96, 74, 8], [104, 72, 6], [112, 71, 14]],
+    form: ['pa', 'pabh', 'pabdh', 'pabdhl', 'pbk', 'pabdhl', 'pabdh', 'pa'] },
+  { title: 'Rain on tape', bpm: 74, swing: 0.3, // drowsy beat with electric piano in D minor
+    chords: [[38, 57, 60, 64, 65], [46, 57, 60, 62, 65], [43, 58, 62, 65, 69], [45, 55, 61, 64, 70], [38, 57, 60, 64, 65], [41, 57, 60, 64, 67], [46, 57, 60, 62, 65], [45, 57, 61, 64, 67]],
+    bass: '0......0..7.....', arp: '....4.......2...', kick: 'x......x..x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.xx', cutoff: 420,
+    lead: [[4, 69, 3], [7, 72, 3], [10, 74, 6], [36, 72, 3], [39, 70, 3], [42, 69, 6], [68, 69, 3], [71, 72, 3], [74, 77, 8], [100, 76, 4], [104, 74, 4], [112, 73, 10]],
+    form: ['k', 'kbd', 'kbdh', 'kabdhl', 'pka', 'kabdhl', 'kbdh', 'pk'] },
+  { title: 'Cold trace', bpm: 112, swing: 0, // tighter and darker, in E minor
+    chords: [[40, 59, 62, 64, 66], [40, 59, 62, 64, 67], [36, 59, 60, 64, 67], [36, 59, 64, 66, 67], [45, 57, 60, 64, 67], [45, 57, 60, 64, 71], [47, 57, 59, 64, 66], [47, 57, 59, 63, 66]],
+    bass: '0.00.00c0.00.0c7', arp: '0.1.2.3.4.3.2.1.', kick: 'x...x...x...x...', snare: '............x...', hat: '..x...x...x...xx', cutoff: 520,
+    lead: [[0, 71, 14], [16, 67, 14], [32, 66, 6], [40, 67, 6], [48, 64, 14], [64, 72, 14], [80, 71, 14], [96, 69, 6], [104, 71, 6], [112, 66, 14]],
+    form: ['p', 'pb', 'pbdh', 'pabdh', 'pabdhl', 'pa', 'pabdhl', 'pbh'] },
+];
+const BARS = 8, HEX = { c: 12 };
+
+/** plays into `out`; call fill(until) often enough and it writes the notes up to that time */
+export function player(ctx, out, onsong = () => {}) {
+  const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
+  const filter = (type, f, to, q = 0.7) => { const k = ctx.createBiquadFilter(); k.type = type; k.frequency.value = f; k.Q.value = q; k.connect(to); return k; };
+  const glue = ctx.createDynamicsCompressor(); glue.threshold.value = -16; glue.ratio.value = 3; glue.attack.value = 0.012; glue.release.value = 0.2; glue.connect(out);
+  const hall = ctx.createConvolver(), tail = ctx.createBuffer(2, ctx.sampleRate * 2.4, ctx.sampleRate); // a room to play in
+  for (let c = 0; c < 2; c++) { const d = tail.getChannelData(c); let low = 0; for (let i = 0; i < d.length; i++) { low += (Math.random() * 2 - 1 - low) * 0.35; d[i] = low * (1 - i / d.length) ** 3; } }
+  hall.buffer = tail; hall.connect(gain(0.55, glue)); const wet = filter('highpass', 220, hall);
+  const echo = ctx.createDelay(2), back = filter('lowpass', 2400, gain(0.42, echo)); echo.connect(back); echo.connect(gain(0.5, glue)); echo.connect(gain(0.3, wet)); // tape echo
+  const pump = gain(1, glue), pumpWet = gain(0.5, wet); pump.connect(pumpWet); // the pad and bass give way to the kick
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+
+  function env(t, a, hold, r, vol, to) { const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + a); g.gain.setValueAtTime(vol, t + a + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + a + hold + r); g.connect(to); return g; }
+  function osc(type, f, t, end, to, cents = 0) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = cents; o.connect(to); o.start(t); o.stop(end); return o; }
+  function pan(p, to) { const n = ctx.createStereoPanner(); n.pan.value = p; n.connect(to); return n; }
+  function burst(t, type, f, len, vol, to) { const s = ctx.createBufferSource(); s.buffer = noise; s.connect(filter(type, f, env(t, 0.002, 0, len, vol, to))); s.start(t, Math.random() * 1.5); s.stop(t + len + 0.05); }
+
+  const play = {
+    pad(t, len, notes, cut) {
+      const e = env(t, len * 0.25, len * 0.6, len * 0.5, 0.07, pump), end = t + len * 1.4, k = filter('lowpass', cut, e, 0.9);
+      k.frequency.setValueAtTime(cut, t); k.frequency.linearRampToValueAtTime(cut * 2, t + len * 0.6); k.frequency.linearRampToValueAtTime(cut, end);
+      notes.forEach((m, i) => { const p = pan((i % 2 ? 1 : -1) * 0.5, k); osc('sawtooth', hz(m), t, end, p, -7); osc('sawtooth', hz(m), t, end, p, 7); });
+    },
+    bass(t, len, m, cut) {
+      const e = env(t, 0.006, len * 0.5, len * 0.5, 0.12, pump), end = t + len * 1.1, k = filter('lowpass', cut, e, 3);
+      k.frequency.setValueAtTime(cut * 1.8, t); k.frequency.exponentialRampToValueAtTime(cut * 0.5, t + len);
+      osc('sawtooth', hz(m), t, end, k, -4); osc('sine', hz(m), t, end, e);
+    },
+    arp(t, len, m, side) {
+      const e = env(t, 0.004, 0, len * 1.8, 0.13, pan(side, glue)), k = filter('lowpass', 2600, e, 2); e.connect(echo);
+      k.frequency.setValueAtTime(2600, t); k.frequency.exponentialRampToValueAtTime(500, t + len * 1.5); osc('sawtooth', hz(m), t, t + len * 2, k, 3); osc('square', hz(m), t, t + len * 2, k, -5);
+    },
+    keys(t, len, notes) { // electric piano: one sine bends another
+      notes.forEach((m, i) => { const at = t + i * 0.014, f = hz(m), end = at + len, e = env(at, 0.005, 0, len, 0.19, pan(-0.35 + i * 0.2, glue)), o = osc('sine', f, at, end, e), g = ctx.createGain(); e.connect(wet); g.gain.setValueAtTime(f * 1.4, at); g.gain.exponentialRampToValueAtTime(f * 0.05, at + 0.7); g.connect(o.frequency); osc('sine', f * 2, at, end, g); });
+    },
+    lead(t, len, m) {
+      const e = env(t, 0.05, len * 0.7, len * 0.5 + 0.1, 0.062, glue), end = t + len * 1.3 + 0.2, k = filter('lowpass', 1900, e, 1.5), wob = ctx.createGain(); e.connect(echo); e.connect(wet);
+      wob.gain.setValueAtTime(0, t); wob.gain.linearRampToValueAtTime(9, t + len * 0.8); osc('sine', 5.1, t, end, wob);
+      for (const o of [osc('sawtooth', hz(m), t, end, k, -6), osc('square', hz(m), t, end, k, 6)]) wob.connect(o.detune);
+    },
+    kick(t) {
+      const e = env(t, 0.002, 0.04, 0.26, 0.55, glue), o = osc('sine', 130, t, t + 0.36, e); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(44, t + 0.09);
+      pump.gain.setValueAtTime(1, t); pump.gain.linearRampToValueAtTime(0.45, t + 0.02); pump.gain.linearRampToValueAtTime(1, t + 0.26);
+    },
+    snare(t) { burst(t, 'bandpass', 1900, 0.2, 0.3, glue); burst(t, 'highpass', 900, 0.3, 0.07, wet); osc('triangle', 185, t, t + 0.14, env(t, 0.002, 0, 0.12, 0.16, glue)); },
+    hat(t, hard) { burst(t, 'highpass', 7800, hard ? 0.07 : 0.035, hard ? 0.3 : 0.2, glue); },
+  };
+
+  let song = null, n = 0, next = 0, kicks = [];
+  function load(i, t) { song = songs[i]; n = 0; next = t; echo.delayTime.setValueAtTime(60 / song.bpm * 0.75, t); onsong(song, t); }
+  function step() {
+    const s = song, len = 60 / s.bpm / 4, i = n % 16, bar = Math.floor(n / 16), t = next + (i % 2 ? len * s.swing : 0), has = c => s.form[Math.floor(bar / BARS)].includes(c), [root, ...up] = s.chords[bar % BARS], lastBar = bar % BARS === BARS - 1;
+    if (i === 0 && has('p')) play.pad(t, len * 16, up, s.cutoff);
+    if (has('k') && (i === 0 || i === 10 && bar % 2)) play.keys(t, len * (i ? 6 : 12), up);
+    if (has('b') && s.bass[i] !== '.') { const r = root > 43 ? root - 12 : root; play.bass(t, len * 1.7, r + (HEX[s.bass[i]] ?? +s.bass[i]), s.cutoff); }
+    if (has('a') && s.arp[i] !== '.') play.arp(t, len, up[s.arp[i] % up.length] + 12, i % 4 ? 0.4 : -0.4);
+    if (has('d')) { if (s.kick[i] === 'x') { play.kick(t); kicks.push(t); } if (s.snare[i] === 'x' || lastBar && i > 13) play.snare(t); }
+    if (has('h') && s.hat[i] === 'x') play.hat(t, i % 4 === 2);
+    if (has('l')) for (const [at, m, l] of s.lead) if (at === n % (16 * BARS)) play.lead(t, len * l, m);
+    n++; next += len; if (n >= s.form.length * BARS * 16) load((songs.indexOf(s) + 1) % songs.length, next + 1.5); // then the next tape
+  }
+  return {
+    load, fill(until) { while (song && next < until) step(); },
+    late(now) { if (next < now) next = now + 0.05; }, // the computer slept: go on from here
+    pulse(now) { while (kicks.length > 1 && kicks[1] <= now) kicks.shift(); const d = now - (kicks[0] ?? now + 1); return d < 0 || d > 0.3 ? 0 : 1 - d / 0.3; },
+  };
+}
