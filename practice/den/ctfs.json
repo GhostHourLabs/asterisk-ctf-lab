@@ -1,5 +1,35 @@
 [
-  { "title": "Asterisk PBX", "tag": "voice", "text": "Five workstations in this room. A phone system that trusts too much.", "here": true },
-  { "title": "Asterisk PBX: assumed breach", "tag": "office to voice", "text": "You already have a foothold. Nine steps, attack and defence. Opens the classic view.", "track": "breach" },
-  { "title": "GhostHourSec Warm-Up", "tag": "beginner", "text": "Nine short browser challenges. A good first night shift.", "path": "/ghosthoursec-ctf/", "progress": { "store": "ghs_state", "of": 9 } }
+  {
+    "id": "voice", "title": "Asterisk PBX", "tag": "voice", "text": "A phone system that trusts too much. Five desks, one stage each.",
+    "engine": "voice", "store": "ghl_lab_v4", "flag": "FLAG{...}", "page": "../index.html",
+    "desks": [
+      { "name": "Recon", "flags": ["recon"], "text": "Find the phone system and get it to introduce itself. It says more than it should." },
+      { "name": "Signaling", "flags": ["cti"], "text": "Phone systems are often run by other software. Find that channel, get access to it, and pay attention to what goes past." },
+      { "name": "Decrypt I", "flags": ["sdes"], "text": "An encrypted call is placed on a schedule. The encryption is sound. The way it was set up is not. Recover the audio." },
+      { "name": "Decrypt II", "flags": ["dtls"], "text": "Same idea, done properly this time. Listening is not enough. How does each side know who it is talking to?" },
+      { "name": "Replay", "flags": ["replay"], "text": "The phone system only acts on messages it believes are genuine. Work out why it believes them, then send your own." }
+    ]
+  },
+  {
+    "id": "breach", "title": "Asterisk PBX: assumed breach", "tag": "office to voice", "text": "All you have is a seat in the office network. Nine flags, attack first and then defence.",
+    "engine": "breach", "store": "ghl_lab_v4", "flag": "FLAG{...}", "page": "../index.html",
+    "desks": [
+      { "name": "Foothold", "flags": ["foothold", "discovery"], "text": "Something in the office runs a service its owner has forgotten. Get a shell on it, then look around: someone took a shortcut there." },
+      { "name": "Crossing", "flags": ["lateral", "recon"], "text": "One machine can see both the office and the voice side. Use what you found to get there, then make the phone system introduce itself." },
+      { "name": "Listening", "flags": ["cti", "sdes"], "text": "From the other side you can hear more. One flag goes past on the control channel, the other is spoken in a call that was set up carelessly." },
+      { "name": "Trust", "flags": ["dtls", "replay"], "text": "A call done properly, and messages that are checked before they are obeyed. Attack the trust, not the cipher." },
+      { "name": "Repair", "flags": ["harden"], "text": "Now defend. Walk your own path backwards, one host at a time. Find the trace you left on each and close the hole behind it." }
+    ]
+  },
+  {
+    "id": "warmup", "title": "GhostHourSec Warm-Up", "tag": "beginner", "text": "Nine short challenges with real files and ordinary tools. A good first night shift.",
+    "engine": "warmup", "store": "ghs_state", "flag": "GHS{...}", "page": "/ghosthoursec-ctf/",
+    "desks": [
+      { "name": "Warm-up", "flags": ["source", "base64", "rot13"], "text": "Three soft starts. Each one looks like more than it is." },
+      { "name": "Ciphers", "flags": ["xor", "vigenere"], "text": "Codes are just puzzles with a bad conscience." },
+      { "name": "Evidence", "flags": ["logs", "metadata"], "text": "Files rarely lie. They whisper." },
+      { "name": "Reverse", "flags": ["jsreverse"], "text": "A program knows the answer. Read it backwards." },
+      { "name": "Lore", "flags": ["osint"], "text": "How well do you know the ghost?" }
+    ]
+  }
 ]

@@ -11,8 +11,8 @@ const BASE = (process.env.BASE || 'http://127.0.0.1:8099').replace(/\/$/, ''), S
   const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) process.exitCode = 1; };
   const at = where => page.waitForFunction(w => (document.body.dataset.visit || '') === w, where, { timeout: 20000 });
   const shot = async name => { if (SHOTS) { await page.waitForTimeout(3500); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
-  await page.goto(`${BASE}/den/?q=${Q}`);
-  await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 60000 });
+  await page.goto(`${BASE}/den/?q=${Q}&job=voice`);
+  await page.waitForFunction(() => !document.getElementById('intro'), null, { timeout: 60000 });
   await page.waitForFunction(() => performance.getEntriesByName(new URL('assets/robot.glb', location).href).length, null, { timeout: 30000 }); await page.waitForTimeout(1500);
 
   const say = async t => { await page.fill('#say', t); await page.press('#say', 'Enter'); return page.textContent('#log p:last-child'); };

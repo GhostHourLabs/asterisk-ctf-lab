@@ -22,7 +22,7 @@ const RULES = [
     ['Jag håller inga föreläsningar. Det gör "man", som har mer tålamod än jag.', 'Fint ord. Ta reda på vad det betyder innan du använder det.', 'Det låter som en fråga för dokumentationen. Alltid förstahandskällan.'], 'shrug'],
   [/\b(status|progress|score|how am i doing|how many|hur går det för mig|hur ligger jag till|poäng|hur många)\b/i, 'status'],
   [/\b(ctf\w*|jobs?|contracts?|board|other (labs?|challenges?)|what else|more challenges|uppdrag|jobb|tavlan?|fler|andra (labb|utmaningar))\b/i,
-    ['This den takes more than one job. Look at the board above the sofa.', 'Asterisk is just tonight\'s work. The rest is on the job board.'], ['Den här lyan tar mer än ett jobb. Kolla tavlan ovanför soffan.', 'Asterisk är bara nattens uppdrag. Resten hänger på tavlan.'], 'board'],
+    ['This den takes more than one job. Pick one on the board above the sofa.', 'Choose on the board. The desks here change with the job.'], ['Den här lyan tar mer än ett jobb. Välj på tavlan ovanför soffan.', 'Välj på tavlan. Skrivborden här byter med jobbet.'], 'board'],
   [/\b(music|song|radio|boombox|beat|tunes?|musik|låt|bergsprängare)\b/i, ['Finally, a reasonable request.', 'Boombox. Sound on. Head down.'], ['Äntligen en rimlig begäran.', 'Bergsprängaren. Ljud på. Huvudet ner.'], 'music'],
   [/\b(play|arcade|game|phreakers|spela|spel|arkad\w*)\b/i, ['The cabinet in the corner. My record is not on it, out of mercy.'], ['Maskinen i hörnet. Mitt rekord står inte där, av ren barmhärtighet.'], 'game'],
   [/\b(dance|dansa|dans|party|fest)\b/i, ['You asked for this.', 'Eight feet of cable and all of it has rhythm.'], ['Du bad om det här.', 'Tio meter kabel, och allt har rytm.'], 'dance'],
@@ -36,7 +36,7 @@ const RULES = [
   [/\b(?:my name is|i am called|call me|jag heter|kalla mig)\s+([\p{L}\d_-]{2,20})/iu, 'name'],
   [/\b(where|place|room|den|city|window|rain|weather|var är|stället|rummet|staden|fönstret|regn\w*|väder|vädret)\b/i, ['Fourth floor, no sign on the door. It always rains. Good for concentration.', 'Nobody down there looks up. That is why the window is so big.'], ['Fjärde våningen, ingen skylt på dörren. Det regnar alltid. Bra för koncentrationen.', 'Ingen där nere tittar upp. Därför är fönstret så stort.']],
   [/\b(phone|payphone|call|telefon\w*|ringa?)\b/i, ['The old one on the wall still has a dial tone. Nobody pays the bill. Nobody asks.'], ['Den gamla på väggen har fortfarande kopplingston. Ingen betalar räkningen. Ingen frågar.'], 'phone'],
-  [/\b(begin|start|first|how does this work|what (do|should|can) i do|börja|hur funkar|hur fungerar|vad (ska|kan) jag göra|först)\b/i, ['Sit down at 01. Look before you touch. Everything else follows from that.', 'Five desks, left to right. Read the engagement note first. People forget that one.'], ['Sätt dig vid 01. Titta innan du rör något. Resten följer av det.', 'Fem skrivbord, från vänster till höger. Läs uppdragsbeskrivningen först. Den glömmer folk.'], 'point'],
+  [/\b(begin|start|first|next|where (do|should) i (go|sit)|how does this work|what (do|should|can) i do|what now|börja|hur funkar|hur fungerar|vad (ska|kan|gör) jag|vart ska jag|var ska jag|vilken skärm|nästa|först)\b/i, 'next'],
   [/\b(yes|yeah|yep|sure|ja|jo|japp|såklart|absolut)\b[.! ]*$/i, ['Then show me.', 'Good. Less talking, more typing.'], ['Visa mig då.', 'Bra. Mindre prat, mer tangentbord.'], 'point'],
   [/^\s*(no|nope|nah|nej|nä)\b/i, ['Honest. Rare in this business.', 'Then this is the right room.'], ['Ärligt. Ovanligt i branschen.', 'Då är du i rätt rum.']],
   [/\b(joke|funny|laugh|skämt|rolig|skoja)\b/i, ['I would tell you a UDP joke, but you might not get it.', 'There are 10 kinds of people. You know the rest, or you will.', 'I had a joke about man pages. It is documented.'], ['Jag kan ett UDP-skämt, men det är inte säkert att det når fram.', 'Det finns 10 sorters människor. Resten kan du, eller så lär du dig det.', 'Jag hade ett skämt om man-sidor. Det finns dokumenterat.']],
@@ -53,7 +53,7 @@ const LOST = [
   ['{x}? Berätta mer. Jag har hela natten.', 'Intressant. Vad får dig att säga det?', 'Jag hänger inte med, men jag gillar självförtroendet.', 'Säg det på ett annat sätt. Jag är bättre på kablar än på ord.', 'Är det en fråga, eller drar du ut på tiden?'],
 ];
 
-/** world: { done(): number, total } */
+/** world: { done(): number, total(): number, next(): name of the next desk or null } */
 export function makeMind(world) {
   let sv = /^sv/i.test(navigator.language), name = '', previous = '';
   const fresh = list => { const rest = list.filter(t => t !== previous); return previous = pick(rest.length ? rest : list); };
@@ -65,7 +65,8 @@ export function makeMind(world) {
       for (const [test, en, se, act] of RULES) {
         const m = text.match(test); if (!m) continue;
         if (en === 'name') { name = m[1]; return { text: sv ? `${name}. Noterat. På papper, inte i en logg.` : `${name}. Noted. On paper, not in a log.`, act: 'point' }; }
-        if (en === 'status') { const n = world.done(), k = world.total - n; return { text: k === 0 ? (sv ? 'Alla fem. Skylten är grön. Lyan är din.' : 'All five. The sign is green. The den is yours.') : sv ? `${n} av ${world.total}. ${n ? 'Neonskylten räknar åt dig.' : 'Alla börjar på noll.'}` : `${n} of ${world.total}. ${n ? 'The neon sign keeps count for you.' : 'Everybody starts at zero.'}`, act: k ? 'point' : 'cheer' }; }
+        if (en === 'status') { const all = world.total(), n = world.done(), k = all - n; return { text: k === 0 ? (sv ? 'Allihop. Skylten är grön. Lyan är din.' : 'Every one. The sign is green. The den is yours.') : sv ? `${n} av ${all}. ${n ? 'Neonskylten räknar åt dig.' : 'Alla börjar på noll.'}` : `${n} of ${all}. ${n ? 'The neon sign keeps count for you.' : 'Everybody starts at zero.'}`, act: k ? 'point' : 'cheer' }; }
+        if (en === 'next') { const d = world.next(); return { text: !d ? (sv ? 'Allt är taget här. Välj ett nytt jobb på tavlan.' : 'Nothing left here. Pick a new job on the board.') : sv ? `${d}. Följ ljuset i golvet. Läs uppdraget innan du rör något.` : `${d}. Follow the lights on the floor. Read the brief before you touch anything.`, act: d ? 'point' : 'board' }; }
         const t = fresh(sv ? se : en); if (test === RULES[0][0]) return { text: t }; return { text: name && Math.random() < 0.25 ? `${name}. ${t}` : t, act };
       }
       const word = (text.match(/[\p{L}\d]{5,}/gu) || []).at(-1), list = LOST[sv ? 1 : 0].filter(t => word || !t.includes('{x}'));

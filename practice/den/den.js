@@ -1,7 +1,8 @@
 /* The den: a first-person room around the existing practice console.
  *
- * The room contains NO lab logic. ../index.html runs unmodified in one same-origin
- * iframe and stays the only simulation engine. While you walk, each monitor shows a
+ * The room contains no lab logic for the Asterisk jobs. ../index.html runs unmodified in a same-origin
+ * iframe, one for each job on the board (ctfs.json), and is the simulation engine. The warm-up job uses the
+ * same console with its own machine in it (warmup.js). While you walk, each monitor shows a
  * canvas mirror of its own terminal lines; when you sit down, the real console is
  * laid exactly over that monitor so typing, selection and scrolling are native.
  */
@@ -11,24 +12,31 @@ import { makeHologram } from './hologram.js';
 import { makeCity } from './city.js';
 import { makeGame } from './game.js';
 import { makeMind } from './talk.js';
+import { openWarmup } from './warmup.js';
 import * as sound from './sound.js';
 
 const $ = id => document.getElementById(id);
-const canvas = $('room'), frame = $('shell');
+const canvas = $('room');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CYAN = 0x00e5ff, MAG = 0xff3cc8, GREEN = 0x3dffb0;
 const EYE = 1.6, SCREEN = { w: 1.12, h: 0.7, y: 1.24 };
 const ROOM = { x: 4, z: 3.2, h: 3.1 };
 
-// Names stay vague on purpose: no protocols, ports or techniques in the room.
+// Where the desks stand. What they are used for comes from the job on the board.
+// Names in ctfs.json stay vague on purpose: no protocols, ports or techniques in the room.
 const STATIONS = [
-  { id: 'recon',  name: 'Recon',      x: -3.45, z: 0.7,  ry: Math.PI / 2 },
-  { id: 'cti',    name: 'Signaling',  x: -2.6,  z: -2.2, ry: 0.7 },
-  { id: 'sdes',   name: 'Decrypt I',  x: 0,     z: -2.7, ry: 0 },
-  { id: 'dtls',   name: 'Decrypt II', x: 2.6,   z: -2.2, ry: -0.7 },
-  { id: 'replay', name: 'Replay',     x: 3.45,  z: 0.7,  ry: -Math.PI / 2 },
+  { x: -3.45, z: 0.7,  ry: Math.PI / 2 }, { x: -2.6,  z: -2.2, ry: 0.7 }, { x: 0,     z: -2.7, ry: 0 },
+  { x: 2.6,   z: -2.2, ry: -0.7 }, { x: 3.45,  z: 0.7,  ry: -Math.PI / 2 },
 ];
-const label = i => '0' + (i + 1) + ' ' + STATIONS[i].name;
+const jobs = await fetch('ctfs.json').then(r => r.json()).catch(e => { $('loading').textContent = 'The room could not be loaded. Reload the page, or use Classic view below.'; throw e; });
+const stored = key => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } };
+const solvedIn = j => j.store === 'ghl_lab_v4' ? stored(j.store).solved || {} : stored(j.store); // the consoles save there at once
+const flagsOf = j => j.desks.flatMap(d => d.flags), tally = (flags, now) => flags.filter(f => now[f]).length;
+const wanted = new URLSearchParams(location.search).get('job') || localStorage.getItem('den_job');
+let job = jobs.find(j => j.id === wanted) || jobs[0], solved = solvedIn(job);
+const desk = i => job.desks[i], deskDone = i => desk(i).flags.every(f => solved[f]);
+const nextDesk = () => job.desks.findIndex((_, i) => !deskDone(i));
+const label = i => '0' + (i + 1) + ' ' + desk(i).name;
 
 let renderer;
 try { renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
@@ -107,7 +115,7 @@ async function furnish() {
     const g = o.geometry, n = o.material.name;
     if (n === 'cat' || n === 'cattail' || n === 'speaker') { // moves about its own middle
       o.material = surface(o.material, null); if (n !== 'speaker') o.material.color.multiplyScalar(2.6); g.setAttribute('stored', g.attributes.color); g.deleteAttribute('color'); scene.attach(o); const holder = new T.Group(); scene.add(holder);
-      if (n === 'cattail') { holder.position.set(0.47, 0, 2.66); holder.updateMatrixWorld(); holder.attach(o); } else holder.attach(o); props[n] = holder; continue;
+      if (n === 'cattail') { holder.position.set(0.48, 0, 2.73); holder.updateMatrixWorld(); holder.attach(o); } else holder.attach(o); props[n] = holder; continue;
     }
     if (GLOWS[n]) { o.material = neon(...GLOWS[n]); scene.attach(o); continue; }
     const map = g.attributes.uv1 ? (n === 'concrete' ? lightFloor : lightRoom) : null;
@@ -144,6 +152,7 @@ const city = makeCity(scene, WIN, -ROOM.z - 0.21, { calm, thunder: sound.thunder
 
 /* ---------- things on the walls ---------- */
 const paper = (map, k = 0.32) => new T.MeshBasicMaterial({ map, color: new T.Color(k, k * 0.95, k * 0.92) });
+const mascot = new T.TextureLoader().load('poster.jpg'); mascot.colorSpace = T.SRGBColorSpace; mascot.anisotropy = 8;
 const print = (lines, a, b) => drawn(384, 512, (g, w, h) => {
   const f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, a); f.addColorStop(1, b); g.fillStyle = f; g.fillRect(0, 0, w, h);
   g.strokeStyle = 'rgba(255,240,225,.85)'; g.lineWidth = 5; for (let r = 30; r < 150; r += 26) { g.beginPath(); g.arc(w / 2, 190, r, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); }
@@ -152,20 +161,20 @@ const print = (lines, a, b) => drawn(384, 512, (g, w, h) => {
   g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, h / 2 - 1, w, 2); g.fillRect(w / 2 - 1, 0, 2, h); // fold marks
 }).tex;
 face(scene, 0.54, 0.72, -0.7, 1.62, ROOM.z - 0.012, paper(print(['LISTEN', 'FIRST'], '#7a2030', '#2a1030')), Math.PI);
-face(scene, 0.54, 0.72, 1.42, 1.62, ROOM.z - 0.012, paper(print(['TRUST', 'NO TONE'], '#0d4a5e', '#1a1038')), Math.PI);
-face(scene, 0.77, 0.545, ROOM.x - 0.024, 1.62, 1.74, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: drawn(768, 544, (g, w, h) => { // scribbles only, no hints
+face(scene, 0.54, 0.72, ROOM.x - 0.012, 1.62, 2.84, paper(print(['TRUST', 'NO TONE'], '#0d4a5e', '#1a1038')), -Math.PI / 2);
+face(scene, 0.616, 0.436, 1.42, 1.62, ROOM.z - 0.024, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: drawn(768, 544, (g, w, h) => { // scribbles only, no hints
   g.lineWidth = 3.5; g.lineCap = 'round'; g.font = 'italic 26px "DejaVu Sans Mono",monospace';
   g.strokeStyle = g.fillStyle = '#1c2c6e'; g.strokeRect(70, 80, 150, 80); g.strokeRect(330, 60, 130, 90); g.beginPath(); g.ellipse(610, 130, 85, 55, 0, 0, 7); g.moveTo(222, 118); g.lineTo(325, 105); g.moveTo(462, 108); g.lineTo(522, 122); g.stroke(); g.fillText('them', 108, 128); g.fillText('?', 385, 115); g.fillText('us', 592, 138);
   g.strokeStyle = g.fillStyle = '#8a1f24'; g.beginPath(); g.moveTo(395, 155); g.bezierCurveTo(380, 240, 470, 250, 440, 320); g.stroke(); g.fillText('who is listening?', 440, 360);
   g.strokeStyle = g.fillStyle = '#222'; for (let i = 0; i < 4; i++) { g.strokeRect(75, 270 + i * 52, 24, 24); if (i < 2) { g.beginPath(); g.moveTo(78, 282 + i * 52); g.lineTo(88, 292 + i * 52); g.lineTo(106, 262 + i * 52); g.stroke(); } } ['coffee', 'read the man page', 'think', 'coffee'].forEach((t, i) => g.fillText(t, 118, 292 + i * 52));
-}).tex, color: new T.Color(0.5, 0.5, 0.5) }), -Math.PI / 2);
+}).tex, color: new T.Color(0.5, 0.5, 0.5) }), Math.PI);
+face(scene, 1.3, 1.3, 0.35, 1.62, ROOM.z - 0.025, paper(mascot, 0.75), Math.PI);
 
 // The sign lights up letter by letter as flags are recovered.
-let solved = {};
 const sign = drawn(2048, 320, (g, w, h) => {
   g.clearRect(0, 0, w, h); g.font = 'italic bold 208px "DejaVu Sans Mono",monospace'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  const word = 'GHOSTHOURSEC', n = STATIONS.filter(s => solved[s.id]).length;
-  const on = Math.round(word.length * n / STATIONS.length), step = 160, x0 = (w - step * word.length) / 2;
+  const word = 'GHOSTHOURSEC', all = flagsOf(job);
+  const on = Math.floor(word.length * tally(all, solved) / all.length), step = 160, x0 = (w - step * word.length) / 2;
   [...word].forEach((ch, i) => {
     const x = x0 + i * step, green = i < on;
     g.strokeStyle = g.shadowColor = green ? '#3dffb0' : '#ff3cc8'; g.shadowBlur = 26; g.lineWidth = 13; g.globalAlpha = 0.9; g.strokeText(ch, x, h / 2);
@@ -194,6 +203,24 @@ face(cabinet, 0.54, 0.145, 0, 1.645, 0.194, new T.MeshBasicMaterial({ color: hdr
   const f = g.createLinearGradient(0, 0, w, 0); f.addColorStop(0, '#3a0b52'); f.addColorStop(1, '#07345e'); g.fillStyle = f; g.fillRect(0, 0, w, h); g.font = 'italic bold 58px "DejaVu Sans Mono",monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ff3cc8'; g.fillText('PHREAKERS', w / 2 - 3, h / 2 + 2); g.fillStyle = '#eafcff'; g.fillText('PHREAKERS', w / 2, h / 2);
 }).tex }));
 
+/* ---------- lights on the floor that lead to the next desk ---------- */
+const trail = (() => {
+  const s = new T.BufferGeometry(), m = new T.InstancedMesh(s, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }), 26);
+  s.setAttribute('position', new T.Float32BufferAttribute([-0.075, 0, 0.05, 0, 0, -0.03, 0, 0, 0.03, 0, 0, 0.03, 0, 0, -0.03, 0.075, 0, 0.05, -0.075, 0, 0.05, 0, 0, 0.03, -0.075, 0, 0.11, 0.075, 0, 0.05, 0.075, 0, 0.11, 0, 0, 0.03], 3));
+  m.frustumCulled = false; scene.add(m); return m;
+})();
+const arrow = new T.Object3D(), glow = new T.Color();
+function guide(now) {
+  const n = nextDesk(); trail.visible = n >= 0 && seated === null && (!visit || visit === 'talk'); if (!trail.visible) return;
+  const s = STATIONS[n], tx = s.x + Math.sin(s.ry) * 0.95, tz = s.z + Math.cos(s.ry) * 0.95, x0 = camera.position.x, z0 = camera.position.z, len = Math.hypot(tx - x0, tz - z0), clear = 0.98;
+  const at = d => { let x = x0 + (tx - x0) * d / len, z = z0 + (tz - z0) * d / len; const hx = x - HOLO.x, hz = z - HOLO.z, h = Math.hypot(hx, hz) || 1; if (h < clear) { x = HOLO.x + hx / h * clear; z = HOLO.z + hz / h * clear; } return [x, z]; }; // bends round the projector
+  for (let i = 0; i < 26; i++) {
+    const d = 0.7 + i * 0.27, on = d < len; if (on) { const [x, z] = at(d), [u, v] = at(d + 0.05); arrow.position.set(x, 0.03, z); arrow.rotation.set(0, Math.atan2(x - u, z - v), 0); } arrow.scale.setScalar(on ? 1 : 0); arrow.updateMatrix(); trail.setMatrixAt(i, arrow.matrix);
+    trail.setColorAt(i, glow.setHex(CYAN).multiplyScalar(calm ? 0.9 : 0.35 + 1.9 * Math.max(0, Math.sin(d * 2.2 - now * 0.005)) ** 6));
+  }
+  trail.instanceMatrix.needsUpdate = trail.instanceColor.needsUpdate = true;
+}
+
 /* ---------- small moving things ---------- */
 const props = {}; // meshes from the model that move: cat, cattail, speaker
 const clock = [[0.075, 0.008], [0.105, 0.005]].map(([len, w], i) => { const hub = group(-ROOM.x + 0.026 + i * 0.002, 2.28, 2.0, Math.PI / 2), hand = box(hub, w, len, 0.002, 0, len / 2 - 0.012, 0, new T.MeshBasicMaterial({ color: 0x0c0c10 })), arm = new T.Group(); hub.add(arm); arm.add(hand); return arm; });
@@ -218,35 +245,29 @@ function animate(now) {
 
 let holo = null; const HOLO = { x: 0, y: 0.147, z: 0.45 };
 /* ---------- job board: every CTF this den works on, read from ctfs.json ---------- */
-let jobs = [], hot = -1;
-const stored = key => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } };
-const jobLink = j => j.path ? (/\.github\.io$/.test(location.hostname) ? '' : 'https://ghosthourlabs.github.io') + j.path : null;
-const jobState = j => { const n = j.here ? STATIONS.filter(s => solved[s.id]).length : j.progress ? Math.min(j.progress.of, Object.values(stored(j.progress.store)).filter(Boolean).length) : 0; return { n, of: j.here ? STATIONS.length : j.progress?.of }; };
+let hot = -1;
+const jobLink = j => j.page[0] === '/' ? (/\.github\.io$/.test(location.hostname) ? '' : 'https://ghosthourlabs.github.io') + j.page : j.page;
 const CARD = { top: 170, h: 236, gap: 22 };
 const jobBoard = drawn(1024, 1024, (g, w, h) => {
   const f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, '#0a1230'); f.addColorStop(1, '#1d0a2c'); g.fillStyle = f; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(0,229,255,.07)'; for (let i = 0; i < w; i += 32) { g.strokeRect(i, -1, 0.1, h + 2); g.strokeRect(-1, i, w + 2, 0.1); }
   const mono = (px, style = '') => { g.font = `${style} ${px}px "DejaVu Sans Mono",monospace`; }; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillStyle = '#eafcff'; mono(64, 'italic bold'); g.fillText('JOB BOARD', 56, 104); mono(24); g.fillStyle = '#ff3cc8'; g.fillText('pick your poison', 58, 144);
-  for (let i = 0; i < Math.max(3, Math.min(jobs.length, 3)); i++) {
-    const j = jobs[i], y = CARD.top + i * (CARD.h + CARD.gap); if (!j) continue; const { n, of } = jobState(j), full = of && n === of, ink = full ? '#3dffb0' : j.here ? '#00e5ff' : '#ff3cc8';
+  for (let i = 0; i < Math.min(jobs.length, 3); i++) {
+    const j = jobs[i], y = CARD.top + i * (CARD.h + CARD.gap), here = j === job, of = flagsOf(j).length, n = tally(flagsOf(j), solvedIn(j)), ink = n === of ? '#3dffb0' : here ? '#00e5ff' : '#ff3cc8';
     g.fillStyle = hot === i ? 'rgba(40,70,140,.62)' : 'rgba(10,20,48,.82)'; g.fillRect(48, y, w - 96, CARD.h); g.strokeStyle = ink; g.lineWidth = hot === i ? 5 : 2.5; g.strokeRect(48, y, w - 96, CARD.h); g.fillStyle = ink; g.fillRect(48, y, 10, CARD.h);
-    mono(20); g.fillText((j.tag + (j.here ? '  ·  you are here' : '')).toUpperCase(), 84, y + 42); mono(38, 'bold'); g.fillStyle = '#f2fbff'; g.fillText(j.title, 84, y + 92);
+    mono(20); g.fillText((j.tag + (here ? '  ·  on the desks now' : '')).toUpperCase(), 84, y + 42); mono(38, 'bold'); g.fillStyle = '#f2fbff'; g.fillText(j.title, 84, y + 92);
     mono(23); g.fillStyle = '#a9c6d8'; let line = '', row = 0; for (const word of j.text.split(' ')) { if (g.measureText(line + word).width > w - 190) { g.fillText(line, 84, y + 134 + row++ * 31); line = ''; } line += word + ' '; } g.fillText(line, 84, y + 134 + row * 31);
-    if (of) { const bw = 560 / of; for (let k = 0; k < of; k++) { g.fillStyle = k < n ? '#3dffb0' : 'rgba(120,150,190,.25)'; g.fillRect(84 + k * bw, y + CARD.h - 32, bw - 6, 12); } g.fillStyle = '#d7f6ff'; g.fillText(`${n}/${of}`, 84 + 560 + 14, y + CARD.h - 18); }
-    if (!j.here) { g.textAlign = 'right'; g.fillStyle = ink; mono(23, 'bold'); g.fillText('OPEN >', w - 78, y + CARD.h - 18); g.textAlign = 'left'; }
+    { const bw = 560 / of; for (let k = 0; k < of; k++) { g.fillStyle = k < n ? '#3dffb0' : 'rgba(120,150,190,.25)'; g.fillRect(84 + k * bw, y + CARD.h - 32, bw - 6, 12); } g.fillStyle = '#d7f6ff'; g.fillText(`${n}/${of}`, 84 + 560 + 14, y + CARD.h - 18); }
+    { g.textAlign = 'right'; g.fillStyle = ink; mono(23, 'bold'); g.fillText(n === of ? 'DONE' : here ? 'GO ON >' : n ? 'CONTINUE >' : 'START >', w - 78, y + CARD.h - 18); g.textAlign = 'left'; }
   }
   g.fillStyle = '#6d86a6'; mono(22, 'italic'); g.fillText('house rule: nobody moves the cat.', 56, h - 44);
 });
-const boardFace = face(scene, 1.3, 1.3, 0.35, 1.62, ROOM.z - 0.025, new T.MeshBasicMaterial({ map: jobBoard.tex, color: 0xb8b8b8 }), Math.PI);
-fetch('ctfs.json').then(r => r.json()).then(list => { jobs = list; jobBoard.redraw(); listJobs(); }).catch(() => {});
-function openJob(j) {
-  if (j.here) { leave(); return; }
-  if (j.track && lab) { lab.S.track = j.track; lab.win.saveState(); location.href = '../index.html'; } else if (j.track) location.href = '../index.html'; else if (jobLink(j)) location.href = jobLink(j);
-}
-function listJobs() { $('jobs').replaceChildren(...jobs.map(j => { const b = document.createElement('button'); b.textContent = j.here ? 'Stay here' : j.title; b.onclick = () => openJob(j); return b; })); }
+const BOARD = { size: 0.84, x: ROOM.x - 0.025, y: 1.93, z: 1.73 };
+const boardFace = face(scene, BOARD.size, BOARD.size, BOARD.x, BOARD.y, BOARD.z, new T.MeshBasicMaterial({ map: jobBoard.tex }), -Math.PI / 2);
+function listJobs() { $('jobs').replaceChildren(...jobs.map(j => { const b = document.createElement('button'); b.textContent = j.title; b.className = j === job ? 'at' : ''; b.onclick = () => openJob(j); return b; })); }
 
-let lab = null;      // { win, doc, term, A, S, CWD }
-const used = new Set(), dirty = new Set(); // monitors someone has sat at; monitors to repaint
-let active = 0;      // workstation that owns the shell right now
+const labs = {};     // one console per job, kept when you switch: { frame, win, doc, term, A, S, CWD, tty, sessions, used, active }
+let lab = null;      // the console of the job on the desks, once it has started
+const dirty = new Set(); // monitors to repaint
 
 /* ---------- workstations: only the parts that change ---------- */
 const EDGE = [MAG, CYAN, MAG, CYAN, MAG];
@@ -269,8 +290,8 @@ const views = STATIONS.map((s, i) => {
   if (i % 2) face(side, 0.16, 0.106, -0.055, 0.1, 0.0415, show); else face(side, 0.272, 0.173, 0, 0.14, 0.0095, show);
   const phone = group(0, 0.034, 0, 0, 0.32, group(-0.57, 0.775, 0.27, 0.35, 0, g)), glass = face(phone, 0.095, 0.048, 0.037, 0.0187, -0.058, new T.MeshBasicMaterial({ map: lcd.tex, color: 0x999999 })); glass.rotation.x = -Math.PI / 2;
   view.tag = drawn(512, 72, (c, w, h) => { // printed label on top of the screen
-    c.fillStyle = solved[s.id] ? '#0d3a28' : '#d8d4c4'; c.fillRect(0, 0, w, h); c.font = 'bold 40px "DejaVu Sans Mono",monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillStyle = solved[s.id] ? '#7dffce' : '#16161a'; c.fillText(label(i) + (solved[s.id] ? '  ✓' : ''), w / 2, h / 2 + 2);
+    const ok = deskDone(i), next = i === nextDesk(), n = tally(desk(i).flags, solved), of = desk(i).flags.length; c.fillStyle = ok ? '#0d3a28' : next ? '#0b4a5c' : '#d8d4c4'; c.fillRect(0, 0, w, h); c.font = 'bold 40px "DejaVu Sans Mono",monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = ok ? '#7dffce' : next ? '#b8f6ff' : '#16161a'; c.fillText(label(i) + (ok ? '  ✓' : of > 1 ? `  ${n}/${of}` : ''), w / 2, h / 2 + 2);
   });
   face(g, 0.34, 0.048, 0, SCREEN.y + SCREEN.h / 2 + 0.037, -0.004, new T.MeshBasicMaterial({ map: view.tag.tex, color: 0x8a8a8a }));
   return view;
@@ -307,16 +328,15 @@ function watchSpeed(now) { // average over two seconds of walking around
 const draw = () => quality ? composer.render() : renderer.render(scene, camera);
 
 /* ---------- bridge to the console in the iframe ---------- */
-const sessions = []; // per-workstation shell position; files and progress are shared
 const copy = o => JSON.parse(JSON.stringify(o));
 
 function paintScreen(c, w, h, i) {
   c.fillStyle = '#101010'; c.fillRect(0, 0, w, h); c.textBaseline = 'top';
-  if (!lab || !used.has(i)) { // nobody has sat here yet
+  if (!lab?.used.has(i)) { // nobody has sat here yet
     const sky = c.createLinearGradient(0, 0, w, h); sky.addColorStop(0, '#0c1740'); sky.addColorStop(0.55, '#251548'); sky.addColorStop(1, '#4a1742'); c.fillStyle = sky; c.fillRect(0, 0, w, h);
     c.strokeStyle = 'rgba(160,190,255,.10)'; c.lineWidth = 2; for (let r = 60; r < 900; r += 46) { c.beginPath(); c.arc(w * 0.78, h * 1.05, r, 0, 7); c.stroke(); }
     c.textAlign = 'center'; c.fillStyle = '#e6ecff'; c.font = '300 128px "DejaVu Sans",Inter,"Segoe UI",sans-serif'; c.fillText(new Date().toTimeString().slice(0, 5), w / 2, 190);
-    c.font = '30px "DejaVu Sans",Inter,"Segoe UI",sans-serif'; c.fillStyle = 'rgba(214,224,255,.75)'; c.fillText(label(i), w / 2, 345); c.fillStyle = 'rgba(255,255,255,.10)'; c.fillRect(w / 2 - 130, 412, 260, 44); c.fillStyle = 'rgba(230,236,255,.7)'; c.font = '20px "DejaVu Sans",Inter,"Segoe UI",sans-serif'; c.fillText('sit down to unlock', w / 2, 424);
+    c.font = '30px "DejaVu Sans",Inter,"Segoe UI",sans-serif'; c.fillStyle = 'rgba(214,224,255,.75)'; c.fillText(label(i), w / 2, 345); const next = i === nextDesk(); c.fillStyle = next ? 'rgba(0,200,235,.45)' : 'rgba(255,255,255,.10)'; c.fillRect(w / 2 - 130, 412, 260, 44); c.font = '22px "DejaVu Sans",Inter,"Segoe UI",sans-serif'; c.fillStyle = 'rgba(214,224,255,.5)'; c.fillText(job.title, w / 2, 560); c.fillStyle = 'rgba(230,236,255,.7)'; c.font = '20px "DejaVu Sans",Inter,"Segoe UI",sans-serif'; c.fillText(deskDone(i) ? 'done' : next ? 'start here' : 'sit down to unlock', w / 2, 424);
     c.textAlign = 'left'; return;
   }
   c.fillStyle = '#2d2d2d'; c.fillRect(0, 0, w, 34); c.fillStyle = '#d6d6d6'; c.font = '600 17px "DejaVu Sans","Segoe UI",sans-serif'; c.textAlign = 'center'; c.fillText(lab.tty.title(i), w / 2, 8); c.textAlign = 'left';
@@ -326,61 +346,114 @@ function paintScreen(c, w, h, i) {
   c.strokeStyle = '#d3d7cf'; c.lineWidth = 1.5; c.strokeRect(10 + end * cw, 40 + (rows.length - 1) * 24, cw, 21);
 }
 const SESSION = ['box', 'mode', 'ami', 'rsup', 'hop'];
-function snapshot() { const s = { cwd: copy(lab.CWD) }; SESSION.forEach(k => s[k] = copy(lab.A[k])); return s; }
-function swap(i) {
-  sessions[active] = snapshot();
-  const s = copy(sessions[i] || sessions.fresh);
-  SESSION.forEach(k => lab.A[k] = s[k]); Object.assign(lab.CWD, s.cwd); active = i;
+function snapshot(L) { const s = { cwd: copy(L.CWD) }; SESSION.forEach(k => s[k] = copy(L.A[k])); return s; }
+function swap(L, i) {
+  L.sessions[L.active] = snapshot(L);
+  const s = copy(L.sessions[i] || L.fresh);
+  SESSION.forEach(k => L.A[k] = s[k]); Object.assign(L.CWD, s.cwd); L.active = i;
 }
 // Let something that belongs to workstation i happen there, even if you have moved on.
-function within(i, fn) {
-  if (i === active) return fn();
-  const here = active; swap(i);
-  try { return fn(); } finally { swap(here); }
+function within(L, i, fn) {
+  if (i === L.active) return fn();
+  const here = L.active; swap(L, i);
+  try { return fn(); } finally { swap(L, here); }
 }
 function own(i) { // hand the shell to workstation i
   if (!lab) return;
-  if (i !== active) { const from = active; lab.tty.leave(from); swap(i); lab.tty.enter(i); lab.win.setPS1(); views[from].screen.redraw(); }
+  if (i !== lab.active) { const from = lab.active; lab.tty.leave(from); swap(lab, i); lab.tty.enter(i); lab.win.setPS1(); views[from].screen.redraw(); }
   lab.tty.show(i);
+  if (!lab.used.has(i)) { lab.used.add(i); brief(i).forEach(l => lab.win.out(esc(l))); }
+}
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+/* What a desk is for: where to look and what counts, never how. */
+function brief(i) {
+  const d = desk(i), left = d.flags.length - tally(d.flags, solved), rows = [`${job.title} / ${label(i)}`, '', d.text];
+  if (lab.tasks) for (const f of d.flags) { const c = lab.tasks.find(c => c.id === f); rows.push('', `[${solved[f] ? 'x' : ' '}] ${c.title} (~/${c.dir})`, '    ' + c.text); }
+  return [...rows, '', left ? `Flags left at this desk: ${left}. Hand them in with: submit ${job.flag}` : 'Every flag at this desk is taken.', "'brief' shows this again, 'help' lists the tools." + (lab.tasks ? '' : ' The rules are in ~/engagement.txt.'), ''];
 }
 // Up close the neon frame would drown the text, so it dims for whoever sits there.
-function glowRim(i) { views[i].rim.color.copy(hdr(solved[STATIONS[i].id] ? GREEN : EDGE[i], seated === i ? 0.5 : 2)); views[i].light.intensity = solved[STATIONS[i].id] ? 0.5 : 0.12; }
+function glowRim(i) { views[i].rim.color.copy(hdr(deskDone(i) ? GREEN : EDGE[i], seated === i ? 0.5 : 2)); views[i].light.intensity = deskDone(i) ? 0.5 : 0.12; }
 function sync() {
   dirty.forEach(i => views[i].screen.redraw()); dirty.clear();
-  const now = lab.S.solved || {};
+  const now = solvedIn(job);
   if (JSON.stringify(now) === JSON.stringify(solved)) return;
-  const before = Object.values(solved).filter(Boolean).length; solved = copy(now); sign.redraw();
-  const done = STATIONS.filter(s => solved[s.id]).length; if (done > before) holo?.solved(done, STATIONS.length);
-  jobBoard.redraw();
+  const all = flagsOf(job), before = tally(all, solved), was = job.desks.map((_, i) => deskDone(i)); solved = now;
+  const done = tally(all, now); if (done > before) holo?.solved(done, all.length);
+  if (seated !== null && deskDone(seated) && !was[seated]) { // point the way, a moment after the answer
+    const i = seated, L = lab, n = nextDesk(); setTimeout(() => within(L, i, () => { L.win.out(''); L.win.out(esc(n < 0 ? 'Every flag is taken. Stand up (Esc) and pick a new job on the board.' : `This desk is done. Stand up (Esc) and follow the lights to ${label(n)}, or press Alt+${n + 1}.`)); L.tty.draw(); }), 400);
+  }
+  refresh();
+}
+function refresh() { // everything that shows progress or the names of the desks
+  sign.redraw(); jobBoard.redraw(); listJobs(); const n = nextDesk();
   views.forEach((v, i) => {
-    const ok = !!solved[STATIONS[i].id];
-    glowRim(i); v.light.color.set(ok ? GREEN : EDGE[i]); v.tag.redraw();
-    buttons[i].classList.toggle('done', ok);
+    const ok = deskDone(i); glowRim(i); v.light.color.set(ok ? GREEN : EDGE[i]); v.tag.redraw(); if (!lab?.used.has(i)) v.screen.redraw();
+    buttons[i].textContent = label(i); buttons[i].classList.toggle('done', ok); buttons[i].classList.toggle('next', i === n);
   });
+  TIP = (n < 0 ? `${job.title}: every flag is taken. Pick a new job on the board.` : `${job.title} · next: ${label(n)}, follow the lights on the floor`) + '\n' + KEYS; tip('');
+  $('classic').href = jobLink(job);
 }
 // Give the keyboard back to the room; the console focuses its own prompt.
-function release(doc) { doc.getElementById('cmd')?.blur(); frame.blur(); window.focus(); }
-async function connect() {
+function release(L) { if (!L) return; L.doc.getElementById('cmd')?.blur(); L.frame.blur(); window.focus(); }
+
+/* ---------- jobs: the board decides what the five desks are used for ---------- */
+function setJob(j) {
+  if (j !== job) {
+    job = j; localStorage.setItem('den_job', j.id); const q = new URLSearchParams(location.search); q.set('job', j.id); history.replaceState(null, '', '?' + q);
+    lab?.frame.removeAttribute('id'); lab = null; solved = solvedIn(j); refresh(); useLab();
+  }
+}
+function openJob(j) { setJob(j); leave(); announce(); }
+function announce() {
+  const j = job, n = nextDesk(); holo?.say(n < 0 ? 'you already own this one. pick another.' : `${j.title}. start at ${label(n)}. follow the lights.`, 'point', 5);
+}
+/* The intro: the original animation while the room loads, and the choice of what to start with.
+ * An address with ?job= skips the choice, so other pages can link straight to one. */
+let intro = $('intro'), ready = false, chosen = new URLSearchParams(location.search).has('job');
+$('picks').replaceChildren(...jobs.map(j => {
+  const b = document.createElement('button'), t = document.createElement('b'), d = document.createElement('span'), p = document.createElement('i'), all = flagsOf(j), n = tally(all, solvedIn(j));
+  t.textContent = j.title; d.textContent = j.text; p.textContent = `${n}/${all.length} flags` + (j.tag === 'beginner' ? ' · new here? start with this' : ''); b.append(t, d, p);
+  b.onclick = () => { setJob(j); chosen = true; intro.classList.add('chosen'); [...$('picks').children].forEach(x => x.classList.toggle('at', x === b)); enter(); };
+  return b;
+}));
+if (chosen) intro.classList.add('chosen'); if (calm) $('film').pause(); else $('film').play().catch(() => {}); // the poster stays if the browser says no
+function enter() {
+  if (!ready || !chosen || !intro) return; const i = intro; intro = null; $('film').pause(); i.classList.add('gone'); setTimeout(() => i.remove(), 900);
+  const url = new URLSearchParams(location.search); url.set('job', job.id); history.replaceState(null, '', '?' + url); localStorage.setItem('den_job', job.id);
+  document.activeElement?.blur(); if (!calm) { place({ x: 2.4, y: 1.65, z: 2.95, yaw: 0.7, pitch: -0.05 }); glide({ ...me, y: EYE }, () => {}); }
+  const hello = () => { if (seated === null && !visit) announce(); }; setTimeout(() => holo ? hello() : setTimeout(hello, 2500), 1200);
+}
+async function useLab() {
+  const j = job, L = await (labs[j.id] ??= connect(j)); if (job !== j) return; // picked something else meanwhile
+  if (j.store === 'ghl_lab_v4') { L.S.solved = solvedIn(j); L.win.renderLadder(); L.win.updateChips(); } // the two Asterisk jobs share flags
+  lab = L; L.frame.id = 'shell'; views.forEach(v => v.screen.redraw());
+  if (seated !== null) { own(seated); if (!tween) showShell(); } else { L.tty.show(L.active); release(L); }
+}
+async function connect(j) {
+  const frame = document.createElement('iframe'); frame.className = 'shell'; frame.title = 'Console: ' + j.title; frame.src = '../index.html';
+  await new Promise(ok => { frame.onload = ok; document.body.insertBefore(frame, $('lens')); });
   const win = frame.contentWindow, doc = frame.contentDocument;
   for (let n = 0; n < 200 && !win.eval('typeof DATA!=="undefined"&&!!DATA'); n++) await new Promise(r => setTimeout(r, 50));
-  const term = doc.getElementById('term');
-  lab = { win, doc, term, A: win.eval('A'), S: win.eval('S'), CWD: win.eval('CWD') };
-  lab.tty = makeTerminal(win, { mon: () => active, within, stand, changed: i => { dirty.add(i); if (dirty.size === 1) queueMicrotask(sync); } });
-  win.eval('BOOTED=true'); await win.chooseTrack('voice');
+  const term = doc.getElementById('term'), L = { frame, win, doc, term, A: win.eval('A'), S: win.eval('S'), sessions: [], used: new Set(), active: 0 };
+  L.CWD = win.eval('CWD');
+  L.tty = makeTerminal(win, { mon: () => L.active, within: (i, fn) => within(L, i, fn), stand, changed: i => { if (L !== lab) return; dirty.add(i); if (dirty.size === 1) queueMicrotask(sync); } });
+  const track = L.S.track; win.eval('BOOTED=true'); await win.chooseTrack(j.engine === 'breach' ? 'breach' : 'voice');
   while (!win.eval('env()')) await new Promise(r => setTimeout(r, 50));
-  lab.CWD = win.eval('CWD'); // starting a track replaces it
-  release(doc);
-  sessions.fresh = snapshot();
+  if (track) { L.S.track = track; win.saveState(); } // the classic page keeps its own choice of track
+  if (j.engine === 'warmup') L.tasks = await openWarmup(win, () => solvedIn(j));
+  L.CWD = win.eval('CWD'); // starting a track replaces it
+  win.eval('C').brief = (a, io) => brief(L.active).forEach(l => io.write(l));
+  term.replaceChildren(); L.fresh = snapshot(L); // every desk opens with its own brief instead of the common banner
   doc.addEventListener('keydown', e => {
+  if (intro) return;
     if (e.key === 'Escape') { e.preventDefault(); stand(); }
     else if (e.altKey && /^Digit[1-5]$/.test(e.code)) { e.preventDefault(); sit(+e.code[5] - 1); }
   }, true);
-  lab.tty.show(active); sync();
-  if (seated !== null && !tween) showShell();
+  return L;
 }
 
 /* ---------- moving, sitting, standing ---------- */
-const me = { x: -1.45, z: 2.25, yaw: -0.42, pitch: -0.1 };
+const me = { x: 2.2, z: 2.5, yaw: 0.86, pitch: -0.15 }; // just inside the door
 // furniture to walk around: [x0, x1, z0, z1], body width included
 const BLOCKS = [[-0.92, 1.56, 2.08, 9], [-9, -2.95, 1.25, 9], [3.05, 9, 1.3, 2.45], [-9, 0.5, 2.45, 9]];
 let seated = null, tween = null;
@@ -404,7 +477,7 @@ let visit = null;
 const fit = (w, h, k) => { const v = Math.tan(camera.fov * Math.PI / 360); return Math.max(h / (2 * v * k), w / (2 * v * camera.aspect * k)); };
 function visitPose(where) {
   if (where === 'game') { const d = fit(0.43, 0.344, 0.6), a = 0.254, l = 0.047 + Math.cos(a) * d; return { x: -ROOM.x + 0.39 + l, y: 1.27 + Math.sin(a) * d, z: 1.87, yaw: Math.PI / 2, pitch: -a }; }
-  if (where === 'board') return { x: 0.35, y: 1.6, z: ROOM.z - 0.025 - fit(1.3, 1.3, 0.84), yaw: Math.PI, pitch: 0 };
+  if (where === 'board') return { x: BOARD.x - fit(BOARD.size, BOARD.size, 0.84), y: BOARD.y - 0.02, z: BOARD.z, yaw: -Math.PI / 2, pitch: 0 };
   const dx = me.x - HOLO.x, dz = me.z - HOLO.z, d = Math.hypot(dx, dz) || 1, far = 2.1, x = HOLO.x + dx / d * far, z = HOLO.z + dz / d * far; return { x: Math.max(-3.2, Math.min(3.2, x)), y: 1.5, z: Math.min(2.7, z), yaw: Math.atan2(dx, dz), pitch: -0.2 };
 }
 function go(where) {
@@ -415,10 +488,10 @@ function go(where) {
 function leave(moving) {
   clearTimeout(onward); if (!visit) return; const was = visit; visit = null; hot = -1; document.body.classList.remove('visit'); delete document.body.dataset.visit; canvas.classList.remove('hot');
   if (was === 'game') game.start('demo'); if (was === 'board') jobBoard.redraw(); if (was === 'talk') { holo?.attend(false); $('say').blur(); } tip('');
-  Object.assign(me, { game: { x: -2.6, z: 1.6, yaw: Math.PI / 2, pitch: -0.05 }, board: { x: 0.35, z: 1.95, yaw: Math.PI, pitch: 0 }, talk: { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: -0.05 } }[was]);
+  Object.assign(me, { game: { x: -2.6, z: 1.6, yaw: Math.PI / 2, pitch: -0.05 }, board: { x: 2.5, z: 1.6, yaw: -Math.PI / 2 + 0.9, pitch: -0.05 }, talk: { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: -0.05 } }[was]);
   if (!moving) { tween = null; glide({ ...me, y: EYE }, () => {}); }
 }
-let onward = 0; const mind = makeMind({ done: () => STATIONS.filter(s => solved[s.id]).length, total: STATIONS.length });
+let onward = 0; const mind = makeMind({ done: () => tally(flagsOf(job), solved), total: () => flagsOf(job).length, next: () => nextDesk() < 0 ? null : label(nextDesk()) });
 function converse(text) {
   if (!holo || !text.trim()) return; const { text: reply, act } = mind.answer(text); holo.say(reply, ['point', 'shrug', 'cheer', 'dance'].includes(act) ? act : 'idle');
   const log = $('log'); for (const [who, t] of [['you', text], ['ghost', reply]]) { const p = document.createElement('p'); p.className = who; p.textContent = t; log.append(p); } while (log.children.length > 6) log.firstChild.remove(); log.scrollTop = log.scrollHeight;
@@ -428,19 +501,20 @@ function converse(text) {
 }
 $('chat').onsubmit = e => { e.preventDefault(); const t = $('say').value; $('say').value = ''; converse(t); };
 $('say').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') leave(); });
-let tipTimer = 0; const TIP = $('tip').textContent;
+const KEYS = $('tip').textContent; let tipTimer = 0, TIP = KEYS;
 function tip(text, secs = 4) { $('tip').textContent = text || TIP; clearTimeout(tipTimer); if (text && secs) tipTimer = setTimeout(() => { $('tip').textContent = TIP; }, secs * 1000); }
 const TOUCH = { // what a click does, and what the pointer says about it
-  holo: ['Talk to the hologram', () => go('talk')], game: ['PHREAKERS: click to play', () => go('game')], board: ['Job board: more CTFs', () => go('board')],
+  holo: ['Talk to the hologram', () => go('talk')], game: ['PHREAKERS: click to play', () => go('game')], board: ['Job board: pick a CTF', () => go('board')],
   boombox: ['Boombox', () => { if (!sound.audible()) $('sound').click(); tip(sound.music() ? 'Now playing: night shift' : 'Music off'); }],
   phone: ['Payphone', () => { sound.phone(); tip(sound.audible() ? 'The number you have dialed is listening.' : 'You lift the receiver. Turn the sound on to hear it.'); }],
   cat: ['Root, the cat', () => { sound.purr(); tip('Root purrs. She has seen worse operators.'); }], coffee: ['Coffee', () => { brewed = performance.now() / 1000; sound.coffee(); tip('Fresh cup. Back to work.'); }],
 };
 
 function sit(i) {
+  if (intro) return;
   leave(true);
   if (seated === i) return;
-  frame.classList.remove('on'); used.add(i); own(i); seated = i; document.body.classList.add('seated');
+  lab?.frame.classList.remove('on'); own(i); seated = i; document.body.classList.add('seated');
   buttons.forEach((b, n) => b.classList.toggle('at', n === i));
   views.forEach((_, n) => glowRim(n)); bloom.strength = 0.12;
   glide(seatPose(i), showShell);
@@ -453,20 +527,20 @@ function showShell() {
     const p = mesh.localToWorld(new T.Vector3(sx * SCREEN.w / 2, sy * SCREEN.h / 2, 0)).project(camera);
     return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight];
   });
-  Object.assign(frame.style, { left: a[0] + 'px', top: a[1] + 'px', width: b[0] - a[0] + 'px', height: b[1] - a[1] + 'px' });
-  frame.classList.add('on'); lab.tty.bottom();
-  frame.focus(); lab.doc.getElementById('cmd').focus();
+  Object.assign(lab.frame.style, { left: a[0] + 'px', top: a[1] + 'px', width: b[0] - a[0] + 'px', height: b[1] - a[1] + 'px' });
+  lab.frame.classList.add('on'); lab.tty.bottom();
+  lab.frame.focus(); lab.doc.getElementById('cmd').focus();
 }
 function stand() {
   if (seated === null) return;
   const s = STATIONS[seated]; views[seated].screen.redraw(); seated = null; views.forEach((_, n) => glowRim(n)); bloom.strength = 0.28;
-  frame.classList.remove('on'); release(frame.contentDocument);
+  lab?.frame.classList.remove('on'); release(lab);
   document.body.classList.remove('seated'); buttons.forEach(b => b.classList.remove('at'));
   Object.assign(me, { x: s.x + Math.sin(s.ry) * 1.5, z: s.z + Math.cos(s.ry) * 1.5, yaw: s.ry, pitch: -0.08 });
   glide({ ...me, y: EYE }, () => {});
 }
 const buttons = STATIONS.map((s, i) => {
-  const b = document.createElement('button'); b.textContent = label(i); b.style.marginRight = '8px';
+  const b = document.createElement('button'); b.style.marginRight = '8px';
   b.onclick = () => sit(i); $('stations').append(b); return b;
 });
 $('stand').onclick = () => visit ? leave() : stand();
@@ -548,10 +622,11 @@ function floorLight() { // where the floor sits in its light image, read off the
 }
 furnish().then(() => {
   wetFloor.material.uniforms.map.value = tile('concrete', 2, true); wetFloor.material.uniforms.light.value = lightFloor; wetFloor.material.uniforms.toLight.value = floorLight();
-  reflectRoom(); setQuality(quality); resize(); $('loading').remove();
+  reflectRoom(); setQuality(quality); resize(); $('loading').remove(); ready = true; enter();
   makeHologram(scene, HOLO, { calm, said: t => sound.speak(t, visit === 'talk' && mind.swedish) }).then(h => { holo = h; }, e => console.warn('hologram not loaded', e)); // the room works without it
 }).catch(e => { $('loading').textContent = 'The room could not be loaded. Use Classic view below, or reload the page.'; console.error(e); });
 renderer.setAnimationLoop(now => {
+  if (intro && ready) { last = now; return; } // the film covers everything
   const dt = Math.min(0.05, (now - last) / 1000);
   // Seated: the room is only a backdrop, so draw it 5 times a second.
   if (seated !== null && !tween && now - last < 200) return;
@@ -564,12 +639,11 @@ renderer.setAnimationLoop(now => {
   } else if (seated === null && !visit) walk(dt);
   if (!calm && now - blink > 90) { blink = now; phase += 0.12; flicker(); scope.redraw(); }
   if (visit === 'game' || (seated === null && !calm && now - drawnAt > 60)) { for (let k = Math.min(0.1, (now - drawnAt) / 1000); k > 0; k -= 1 / 60) game.step(Math.min(k, 1 / 60)); drawnAt = now; arcade.redraw(); }
-  animate(now);
+  animate(now); guide(now);
   holo?.update(now, camera.position, seated !== null || !!visit || !!tween);
   city.update(now);
   if (seated === null && !tween && !visit) watchSpeed(now); else slow.from = 0;
   draw();
 });
 
-if (frame.contentDocument.readyState === 'complete' && frame.contentWindow.location.href !== 'about:blank') connect();
-else frame.addEventListener('load', connect, { once: true });
+refresh(); useLab();

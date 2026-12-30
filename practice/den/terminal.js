@@ -37,7 +37,7 @@ export function makeTerminal(win, room) {
   $('win-asterisk').querySelector('.winbody').before(bar); bar.lastChild.addEventListener('click', room.stand);
   const live = doc.createElement('div'); live.id = 'live'; live.setAttribute('aria-hidden', 'true'); term.after(live);
 
-  const who = () => win.uAt ? win.uAt() : A.box + '@' + A.box;
+  const USERS = win.eval('BOXUSER'), who = () => (USERS[A.box] || A.box) + '@' + A.box;
   const promptHtml = () => A.mode === 'ami' ? '' : A.mode ? '&gt; ' : `<span class="sh u">${esc(who())}</span>:<span class="sh p">${esc(win.shortPath())}</span>$ `;
   const bottom = () => { wrap.scrollTop = wrap.scrollHeight; };
   function draw() {

@@ -362,9 +362,10 @@ def shelf():
             sheet(lambda s, t, a=a, l=l, u=u: (X[0] + math.cos(a) * l * s - math.sin(a) * (t - .5) * .035 * math.sin(math.pi * min(1, s * .9 + .06)), X[1] + u * math.sin(s * 2.2) * 1.1 - .1 * s * s, X[2] + math.sin(a) * l * s * .6 + math.cos(a) * (t - .5) * .035 * math.sin(math.pi * min(1, s * .9 + .06))), 7, 2, 'leaf')
 def frames():
     with at((.35, 1.62, RZ - .02), math.pi): [box(.03, 1.36, .035, (s * .665, 0, 0), 'abs', .004, cut=.15) for s in (-1, 1)]; [box(1.36, .03, .035, (0, s * .665, 0), 'abs', .004, cut=.15) for s in (-1, 1)]
-    with at((RX - .012, 1.62, 1.74), -math.pi / 2):   # whiteboard; the drawing is added by the page
-        box(.8, .6, .014, (0, 0, 0), 'board', .002, kind='lm'); [box(.82, .02, .022, (0, s * .3, .002), 'alu', .004, cut=.15) for s in (-1, 1)]; [box(.02, .62, .022, (s * .41, 0, .002), 'alu', .004, cut=.15) for s in (-1, 1)]
-        box(.4, .008, .06, (0, -.31, .035), 'alu', .002); [cyl(.007, .12, (-.1 + k * .07, -.298, .035), m, 10, (0, 0, math.pi / 2)) for k, m in enumerate(('cred', 'cblue', 'abs'))]
+    with at((RX - .02, 1.93, 1.73), -math.pi / 2): [box(.024, .888, .035, (s * .432, 0, 0), 'abs', .004, cut=.15) for s in (-1, 1)]; [box(.888, .024, .035, (0, s * .432, 0), 'abs', .004, cut=.15) for s in (-1, 1)]   # job board, screen added by the page
+    with at((1.42, 1.62, RZ - .012), math.pi):   # whiteboard, between the poster and the door; the drawing is added by the page
+        box(.64, .48, .014, (0, 0, 0), 'board', .002, kind='lm'); [box(.66, .018, .022, (0, s * .24, .002), 'alu', .004, cut=.15) for s in (-1, 1)]; [box(.018, .498, .022, (s * .33, 0, .002), 'alu', .004, cut=.15) for s in (-1, 1)]
+        box(.34, .008, .06, (0, -.25, .035), 'alu', .002); [cyl(.007, .12, (-.1 + k * .07, -.238, .035), m, 10, (0, 0, math.pi / 2)) for k, m in enumerate(('cred', 'cblue', 'abs'))]
     lathe([(0, 0), (.14, 0), (.15, .008), (.15, .03), (.14, .034), (.138, .02), (0, .018)], (-RX, 2.28, 2.0), 'abs', 40, (0, 0, -math.pi / 2)); cyl(.137, .002, (-RX + .021, 2.28, 2.0), 'paper', 40, (0, 0, math.pi / 2))
     [box(.002, .02, .004, (-RX + .024, 2.28 + .115 * math.cos(k * math.tau / 12), 2.0 + .115 * math.sin(k * math.tau / 12)), 'abs', 0, (k * math.tau / 12, 0, 0)) for k in range(12)]
 def rug():
@@ -377,7 +378,7 @@ def sofa(p, ry):
         box(1.66, .1, .74, (0, .16, 0), 'steel', .01, cut=.2); [cyl(.022, .11, (x, .055, z), 'steel', 12) for x in (-.75, .75) for z in (-.3, .3)]
         for s in (-1, 1): cushion(.74, .2, .62, (s * .37, .33, .06), 'leather2', puff=.3, n=12); cushion(.74, .46, .2, (s * .37, .62, -.24), 'leather2', (-.2, 0, 0), puff=.4, n=12); cushion(.17, .44, .8, (s * .82, .39, .0), 'leather2', puff=.2, n=12)
         cushion(.42, .4, .13, (-.52, .6, -.03), 'postit2', (-.35, .3, .15), puff=.6, n=10)
-        with at((.4, .452, .1), .35): box(.34, .035, .34, (0, 0, 0), 'card', .003, cut=.1); box(.2, .001, .2, (0, .0181, 0), 'lampred', 0)
+        with at((.4, .452, .1), .35): box(.34, .035, .34, (0, 0, 0), 'card', .003); box(.2, .001, .2, (0, .0181, 0), 'lampred', 0)
 def arcade(p, ry):
     """home-made cabinet; the page draws the game on its screen"""
     with at(p, ry):
@@ -418,6 +419,7 @@ def payphone(p, ry):
 def ell(p, q, mat, r=(0, 0, 0), n=22):
     bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=n, v_segments=n // 2 + 2, radius=1)
     for v in bm.verts: v.co = Vector((v.co.x * q[0], v.co.z * q[1], v.co.y * q[2]))
+    bmesh.ops.reverse_faces(bm, faces=bm.faces[:])   # the swap of axes above turned them inside out
     emit(bm, mat, 'vx', p, r)
 def cat(p, ry):
     """asleep; the page lets it breathe and moves its tail"""
@@ -428,7 +430,7 @@ def cat(p, ry):
             lathe([(0, .042), (.003, .038), (.02, 0), (0, 0)], (.135 + s_ * .032, .112, .075), 'cat', 10, (.1, .4, -s_ * .3)); tube([(.142 + s_ * .02 - .012, .083, .1345 - s_ * .006), (.142 + s_ * .02, .079, .139 - s_ * .006), (.142 + s_ * .02 + .012, .083, .1335 - s_ * .006)], .0014, 'cgrey', 5)
         for k in (0, .045): ell((.05 + k, .022, .115 + k * .3), (.05, .02, .022), 'cat', (0, -.3, 0))
         with at((.108, .07, .05), .5, .2): torus(.054, .005, (0, 0, 0), 'cred', 24, 6)
-        tube([(-.16, .04, -.03), (-.215, .03, .04), (-.17, .026, .125), (-.06, .024, .16), (.02, .026, .165)], lambda t: .021 - .008 * t, 'cattail', 10)
+        tube([(-.13, .065, -.05), (-.19, .05, .01), (-.195, .036, .08), (-.135, .032, .135), (-.055, .03, .152), (.012, .031, .15)], lambda t: (.021 + .009 * math.sin(min(1, t * 1.25) * math.pi * .8)) * math.sqrt(max(.02, min(1, (1 - t) / .1))), 'cattail', 14)   # thick and furry, curled against the body
 def boombox(p, ry):
     with at(p, ry):
         box(.42, .4, .32, (0, .2, 0), 'card', .004, kind='lm'); [box(.425, .05, .012, (0, y, .163), 'wood', .002, cut=.1) for y in (.06, .2, .34)]
@@ -492,4 +494,4 @@ def build():
     # bakeonly light sources that the page draws itself
     plane(3.4, .34, (0, 2.68, -RZ + .09), 'e_sign', kind='bake')
     plane(2 * WX, W1 - W0, (0, (W0 + W1) / 2, -RZ - .3), 'e_city', kind='bake')
-MAT.update(cat=((.02, .018, .022), .9, 0), cattail=((.02, .018, .022), .9, 0), speaker=((.03, .03, .034), .6, 0), leather2=((.16, .055, .045), .45, 0), cream=((.5, .43, .33), .95, 0), concrete2=((.40, .39, .38), .8, 0), door=((.055, .11, .13), .45, 0), cab=((.16, .17, .18), .5, 0), mat=((.028, .03, .034), .8, 0), alu2=((.55, .55, .56), .45, 0), tape=((.5, .4, .25), .3, 0), cred2=((.5, .05, .06), .25, 1))
+MAT.update(cat=((.05, .043, .042), .9, 0), cattail=((.05, .043, .042), .9, 0), speaker=((.03, .03, .034), .6, 0), leather2=((.16, .055, .045), .45, 0), cream=((.5, .43, .33), .95, 0), concrete2=((.40, .39, .38), .8, 0), door=((.055, .11, .13), .45, 0), cab=((.16, .17, .18), .5, 0), mat=((.028, .03, .034), .8, 0), alu2=((.55, .55, .56), .45, 0), tape=((.5, .4, .25), .3, 0), cred2=((.5, .05, .06), .25, 1))

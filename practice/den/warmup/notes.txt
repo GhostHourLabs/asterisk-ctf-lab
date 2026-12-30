@@ -1,0 +1,7 @@
+Work order, GhostHourSec, unit 1
+
+  heart ....... salvaged from an old hard drive
+  chain ....... gold
+
+Door code: the heart, then the chain. Five words, underscores between them.
+a = 4, e = 3, i = 1, o = 0

@@ -1,18 +1,21 @@
 # The den
 
-The voice track of the browser range as a room you walk around in: five workstations, one per stage.
-Practice only. Optional: the classic view in `../index.html` stays the default.
+The front door of the practice range: a room you walk around in, with five workstations. A short intro (the original
+animation) asks what to start with, and every CTF is then solved on the screens in the room. `../index.html` is the same
+Asterisk console without the room, for computers that cannot draw it. Practice only.
 
-- **No lab logic lives here.** `../index.html` runs unmodified in one iframe and is laid over the screen you sit at.
-  `den.js` relies on these names in it: `A`, `S`, `CWD`, `DATA`, `BOOTED`, `chooseTrack()`, `setPS1()`, `#term`, `#cmd`, `#win-asterisk`, `.line`.
+- **Jobs.** `ctfs.json` lists the CTFs: name, what each of the five desks is for, and which flags belong there. The intro and the job board read it, and a job keeps its own consoles while you do another. `?job=voice|breach|warmup` opens one directly. The board has room for three.
+- **The Asterisk jobs have no lab logic here.** `../index.html` runs unmodified in an iframe per job and is laid over the screen you sit at.
+  `den.js` relies on these names in it: `A`, `S`, `CWD`, `DATA`, `BOOTED`, `chooseTrack()`, `setPS1()`, `#term`, `#cmd`, `#win-asterisk`, `.line`, `BOXUSER`, `FS`, `ENV`, `F`, `D`.
+- **The warm-up** (`warmup.js`, `warmup/`) puts another machine in the same console, with real files and working versions of `base64`, `tr`, `xxd`, `strings`, `grep` and `node` (runs in a worker, stopped after three seconds). Texts and hashes come from the page in the ghosthoursec-ctf repository: change both together. Progress is shared with that page.
+- Lights on the floor lead to the first desk with flags left. They show where, never how.
 - Names in the room stay vague on purpose: no protocols, ports, techniques or commands.
 - `?q=low|medium|high` forces the picture quality. Otherwise it drops by itself on slow computers.
 - `terminal.js` gives the console the look and keys of an ordinary terminal window (prompt after the output, block cursor, Tab, Ctrl+C, per-monitor history). It wraps the engine's `out`, `run`, `setPS1`, `echoCmd`, `setTimeout`, `C.ls` and `C.clear`; the classic page does not use it.
 - `hologram.js` shows the mascot (`assets/robot.glb`) on the floor projector. It looks at the visitor and cheers for flags. If it cannot load, the room works without it.
 - `talk.js` is what it can say: a list of rules in English and Swedish, not an AI service. Nothing typed is sent anywhere. **Never add hints, answers or addresses to it.**
-- `ctfs.json` is the job board over the sofa. Add a line there to add a CTF (`path` is an address on the same site; the board has room for three). `progress.store` names the localStorage entry the other CTF saves its solved challenges in.
 - `city.js` draws the view and the rain on the glass, `game.js` is the arcade game, `sound.js` makes all sound in the browser (off until asked for).
-- Test: `node den/test-den.js` solves the five flags, `node den/test-room.js` uses everything else (see the top of each file).
+- Test: `node den/test-den.js` solves the five flags, `node den/test-jobs.js` makes the choice in the intro and solves assumed breach and the warm-up, `node den/test-room.js` uses everything else (see the top of each file).
 
 ## Rebuilding the room
 

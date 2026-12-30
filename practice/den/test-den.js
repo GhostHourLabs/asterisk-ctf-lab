@@ -10,12 +10,12 @@ const slow = /tcpdump|dtls-mitm|arpspoof|transcribe|^$/;
   const browser = await chromium.launch({ args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 800, height: 480 } }), errors = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => (m.type() === 'error' || /hologram not loaded/.test(m.text())) && errors.push(m.text()));
-  await page.goto(BASE + '/den/?q=low');
-  await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 60000 });
+  await page.goto(BASE + '/den/?q=low&job=voice');
+  await page.waitForFunction(() => !document.getElementById('intro'), null, { timeout: 60000 });
   await page.waitForFunction(() => performance.getEntriesByName(new URL('assets/robot.glb', location).href).length, null, { timeout: 30000 });
   const data = await (await page.request.get(BASE + '/lab-data.json')).json();
   const submit = id => 'submit ' + Buffer.from(data.flags[id].b64, 'base64');
-  const lab = page.frames()[1], prompt = () => lab.textContent('#ps1');
+  const lab = await (await page.waitForSelector('#shell', { state: 'attached', timeout: 30000 })).contentFrame(), prompt = () => lab.textContent('#ps1');
   const sit = async n => {
     await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.body.classList.contains('seated')); await page.waitForTimeout(1200);
     await page.keyboard.press(String(n)); await page.waitForSelector('#shell.on', { timeout: 15000 }); await page.waitForTimeout(200);
@@ -32,7 +32,7 @@ const slow = /tcpdump|dtls-mitm|arpspoof|transcribe|^$/;
   await type(['cd captures', 'cd', 'ssh ctf@dumper']);
   await page.keyboard.type('tcpdump -i eth0 -w lab.pcap'); await page.keyboard.press('Enter'); check(!(await live()).includes('$'), 'no prompt while a command runs');
   await sit(4); check(/:~\$/.test(await live()), 'a new workstation starts in the home directory'); await page.waitForTimeout(1200);
-  check((await lines(4)).length === 0 && (await lines(3)).some(l => /packets captured/.test(l)), 'late output lands on the monitor where it was started');
+  check(!(await lines(4)).some(l => /packets captured/.test(l)) && (await lines(3)).some(l => /packets captured/.test(l)), 'late output lands on the monitor where it was started');
   await sit(3); await type(['exit', 'scp ctf@dumper:/var/captures/lab.pcap ~/captures/', 'tshark -r ~/captures/lab.pcap -V -Y "sip||sdp"',
     'srtp-decrypt --pcap ~/captures/lab.pcap --key ' + data.calls.sdes.inline_key + ' --out loot/sdes.pcap', 'rtp-extract loot/sdes.pcap --out loot/stream-0.wav', 'transcribe loot/stream-0.wav', submit('sdes')]);
   await sit(2); check(await prompt() === inside, 'a session is still open when you come back');
