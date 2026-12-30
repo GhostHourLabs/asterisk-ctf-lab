@@ -8,6 +8,10 @@
 import * as T from './three.min.js';
 import { makeTerminal } from './terminal.js';
 import { makeHologram } from './hologram.js';
+import { makeCity } from './city.js';
+import { makeGame } from './game.js';
+import { makeMind } from './talk.js';
+import * as sound from './sound.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('room'), frame = $('shell');
@@ -101,6 +105,10 @@ async function furnish() {
   const made = {}, meshes = []; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
   for (const o of meshes) {
     const g = o.geometry, n = o.material.name;
+    if (n === 'cat' || n === 'cattail' || n === 'speaker') { // moves about its own middle
+      o.material = surface(o.material, null); if (n !== 'speaker') o.material.color.multiplyScalar(2.6); g.setAttribute('stored', g.attributes.color); g.deleteAttribute('color'); scene.attach(o); const holder = new T.Group(); scene.add(holder);
+      if (n === 'cattail') { holder.position.set(0.47, 0, 2.66); holder.updateMatrixWorld(); holder.attach(o); } else holder.attach(o); props[n] = holder; continue;
+    }
     if (GLOWS[n]) { o.material = neon(...GLOWS[n]); scene.attach(o); continue; }
     const map = g.attributes.uv1 ? (n === 'concrete' ? lightFloor : lightRoom) : null;
     if (map) { g.setAttribute('storedUv', g.attributes.uv1); g.deleteAttribute('uv1'); } else { g.setAttribute('stored', g.attributes.color); g.deleteAttribute('color'); }
@@ -132,21 +140,10 @@ const wetFloor = new T.Reflector(new T.PlaneGeometry(ROOM.x * 2, ROOM.z * 2), { 
 wetFloor.rotation.x = -Math.PI / 2; scene.add(wetFloor);
 
 /* ---------- the city outside, seen through wet glass ---------- */
-const cityTex = image('city', true); cityTex.flipY = true;
-face(scene, 18, 7.03, 0, 1.75, -ROOM.z - 3.6, new T.MeshBasicMaterial({ map: cityTex, color: hdr(0xffffff, 1.5) }));
-const rain = drawn(1024, 512, (g, w, h) => {
-  const r = (() => { let s = 9; return (a, b = 0) => { s = (s * 16807) % 2147483647; return b + (a - b) * s / 2147483647; }; })();
-  g.clearRect(0, 0, w, h);
-  for (let i = 0; i < 900; i++) { const q = r(2.2, 0.5), x = r(w), y = r(h); g.fillStyle = `rgba(190,200,235,${r(0.32, 0.05)})`; g.beginPath(); g.ellipse(x, y, q, q * 1.25, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x - q * 0.3, y + q * 0.4, q * 0.5, q * 0.4); }
-  for (let i = 0; i < 40; i++) { let x = r(w), y = r(h); g.strokeStyle = `rgba(190,205,240,${r(0.2, 0.06)})`; g.lineWidth = r(2, 1); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 12; k++) { x += r(2.5, -2.5); y += r(16, 6); g.lineTo(x, y); } g.stroke(); }
-}).tex;
-rain.wrapS = rain.wrapT = T.RepeatWrapping; rain.repeat.set(3, 1.3);
-face(scene, WIN.x * 2, WIN.y1 - WIN.y0, 0, (WIN.y0 + WIN.y1) / 2, -ROOM.z - 0.21, new T.MeshBasicMaterial({ map: rain, transparent: true, opacity: 0.7, depthWrite: false }));
+const city = makeCity(scene, WIN, -ROOM.z - 0.21, { calm, thunder: sound.thunder });
 
 /* ---------- things on the walls ---------- */
 const paper = (map, k = 0.32) => new T.MeshBasicMaterial({ map, color: new T.Color(k, k * 0.95, k * 0.92) });
-const mascot = new T.TextureLoader().load('poster.jpg'); mascot.colorSpace = T.SRGBColorSpace; mascot.anisotropy = 8;
-face(scene, 1.3, 1.3, 0.35, 1.62, ROOM.z - 0.025, paper(mascot, 0.75), Math.PI);
 const print = (lines, a, b) => drawn(384, 512, (g, w, h) => {
   const f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, a); f.addColorStop(1, b); g.fillStyle = f; g.fillRect(0, 0, w, h);
   g.strokeStyle = 'rgba(255,240,225,.85)'; g.lineWidth = 5; for (let r = 30; r < 150; r += 26) { g.beginPath(); g.arc(w / 2, 190, r, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); }
@@ -189,26 +186,64 @@ function flicker() {
   leds.instanceColor.needsUpdate = true;
 }
 
-/* ---------- the arcade cabinet plays by itself ---------- */
-const BUG = ['0011100', '0111110', '1101011', '1111111', '0100010', '1010101'];
-const game = { t: 0, x: 120, dead: new Set(), shot: null, score: 0 };
-const cabinet = group(-ROOM.x + 0.39, 0, 1.87, Math.PI / 2);
-const arcade = drawn(360, 288, (g, w, h) => {
-  const s = game; s.t++; g.fillStyle = '#05030f'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(170,200,255,${0.2 + (i % 5) * 0.12})`; g.fillRect((i * 97) % w, (i * 53 + s.t * (1 + i % 3) * 0.6) % h, 2, 2); }
-  const ox = 60 + Math.sin(s.t * 0.04) * 38, oy = 52 + (s.t * 0.06) % 30, at = i => [ox + (i % 7) * 32, oy + Math.floor(i / 7) * 26];
-  for (let i = 0; i < 28; i++) if (!s.dead.has(i)) { const [x, y] = at(i); g.fillStyle = ['#ff3cc8', '#ffc857', '#3dffb0', '#00e5ff'][Math.floor(i / 7)]; BUG.forEach((row, r) => [...row].forEach((c, k) => { if (c === '1' && !(r === 5 && (s.t >> 3) % 2)) g.fillRect(x + k * 3, y + r * 3, 3, 3); })); }
-  const goal = [...Array(28).keys()].filter(i => !s.dead.has(i)).at(-1); if (goal === undefined) s.dead.clear(); else s.x += Math.max(-4, Math.min(4, at(goal)[0] + 10 - s.x));
-  if (!s.shot) s.shot = [s.x, 246]; else { s.shot[1] -= 11; g.fillStyle = '#fff'; g.fillRect(s.shot[0] - 1, s.shot[1], 3, 9); for (let i = 27; i >= 0; i--) { const [x, y] = at(i); if (!s.dead.has(i) && Math.abs(x + 10 - s.shot[0]) < 13 && Math.abs(y + 9 - s.shot[1]) < 10) { s.dead.add(i); s.score += 10; s.shot = null; break; } } if (s.shot && s.shot[1] < 24) s.shot = null; }
-  g.fillStyle = '#7dffce'; g.fillRect(s.x - 11, 256, 22, 6); g.fillRect(s.x - 3, 249, 6, 8);
-  g.font = 'bold 15px "DejaVu Sans Mono",monospace'; g.fillStyle = '#d7f6ff'; g.textAlign = 'left'; g.fillText('SCORE ' + String(s.score).padStart(5, '0'), 12, 20); g.textAlign = 'right'; g.fillText('DEMO', w - 12, 20); g.textAlign = 'left';
-});
+/* ---------- the arcade cabinet ---------- */
+const game = makeGame(sound.beep), cabinet = group(-ROOM.x + 0.39, 0, 1.87, Math.PI / 2);
+const arcade = drawn(game.W * 2, game.H * 2, g => { g.setTransform(2, 0, 0, 2, 0, 0); game.paint(g); });
 const tube = face(cabinet, 0.43, 0.344, 0, 1.27, 0.047, new T.MeshBasicMaterial({ map: arcade.tex, color: 0xdddddd })); tube.rotation.order = 'YXZ'; tube.rotation.x = -0.254;
 face(cabinet, 0.54, 0.145, 0, 1.645, 0.194, new T.MeshBasicMaterial({ color: hdr(0xffffff, 1.05), map: drawn(540, 145, (g, w, h) => {
   const f = g.createLinearGradient(0, 0, w, 0); f.addColorStop(0, '#3a0b52'); f.addColorStop(1, '#07345e'); g.fillStyle = f; g.fillRect(0, 0, w, h); g.font = 'italic bold 58px "DejaVu Sans Mono",monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ff3cc8'; g.fillText('PHREAKERS', w / 2 - 3, h / 2 + 2); g.fillStyle = '#eafcff'; g.fillText('PHREAKERS', w / 2, h / 2);
 }).tex }));
 
+/* ---------- small moving things ---------- */
+const props = {}; // meshes from the model that move: cat, cattail, speaker
+const clock = [[0.075, 0.008], [0.105, 0.005]].map(([len, w], i) => { const hub = group(-ROOM.x + 0.026 + i * 0.002, 2.28, 2.0, Math.PI / 2), hand = box(hub, w, len, 0.002, 0, len / 2 - 0.012, 0, new T.MeshBasicMaterial({ color: 0x0c0c10 })), arm = new T.Group(); hub.add(arm); arm.add(hand); return arm; });
+function setClock() { const d = new Date(), m = d.getMinutes() + d.getSeconds() / 60; clock[0].rotation.z = -(d.getHours() % 12 + m / 60) / 12 * Math.PI * 2; clock[1].rotation.z = -m / 60 * Math.PI * 2; }
+const lava = new T.Mesh(new T.CylinderGeometry(0.021, 0.033, 0.175, 28, 1, true), new T.ShaderMaterial({ uniforms: { time: { value: 0 } }, vertexShader: 'varying vec2 vU; varying vec3 vN, vV; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
+  fragmentShader: `varying vec2 vU; varying vec3 vN, vV; uniform float time; void main(){ float face = dot(normalize(vN), normalize(vV)), x = sqrt(max(0., 1. - face * face)) * sign(vN.x), m = .035 / (vU.y * vU.y + .02) + .02 / ((1. - vU.y) * (1. - vU.y) + .03);
+    for (int i = 0; i < 5; i++) { float k = float(i); vec2 c = vec2(sin(time * .21 + k * 2.1) * .35, .5 + .47 * sin(time * (.13 + k * .031) + k * 1.7)), d = vec2(x - c.x, (vU.y - c.y) * 3.1); m += (.05 + .018 * k) / (dot(d, d) + .02); }
+    vec3 c = mix(vec3(.42, .05, .34), vec3(2.3, .55, .12), smoothstep(.95, 1.25, m)) * (.55 + .45 * face) * (1.25 - .5 * vU.y); gl_FragColor = vec4(c, 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }` }));
+lava.position.set(-1.42, 1.0125 + 0.165, -ROOM.z + 0.09); scene.add(lava); const lavaGlow = new T.PointLight(0xff6a3a, 0.22, 1.3, 1.6); lavaGlow.position.set(-1.42, 1.2, -ROOM.z + 0.24); scene.add(lavaGlow);
+const puff = drawn(64, 64, g => { const f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, 'rgba(255,255,255,.5)'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); }).tex;
+const steam = [...Array(7)].map(() => { const m = new T.Mesh(new T.PlaneGeometry(0.07, 0.07), new T.MeshBasicMaterial({ map: puff, transparent: true, depthWrite: false, opacity: 0 })); scene.add(m); return m; }); let brewed = -99;
+function animate(now) {
+  const t = now / 1000; setClock(); if (calm) return; lava.material.uniforms.time.value = t;
+  if (props.cat) { const k = 1 + Math.sin(t * 1.5) * 0.022; props.cat.scale.set(1, k, 1); props.cat.position.y = 0.425 * (1 - k); }
+  if (props.cattail) props.cattail.rotation.y = Math.max(0, Math.sin(t * 0.37)) ** 6 * Math.sin(t * 5) * 0.12;
+  const beat = sound.playing() ? Math.abs(Math.sin(t * Math.PI * 104 / 60)) ** 3 : 0; if (props.speaker) props.speaker.position.z = -beat * 0.004;
+  const hot = t - brewed < 14 ? 1 : 0.35; steam.forEach((m, i) => { const f = (t * 0.22 + i / 7) % 1; m.position.set(3.67 + 0.02 * Math.sin(t + i * 2), 0.97 + f * 0.26, 1.78 + 0.02 * Math.cos(t * 0.8 + i)); m.scale.setScalar(0.4 + f); m.material.opacity = Math.sin(f * Math.PI) * 0.16 * hot; m.lookAt(camera.position); });
+}
+
 let holo = null; const HOLO = { x: 0, y: 0.147, z: 0.45 };
+/* ---------- job board: every CTF this den works on, read from ctfs.json ---------- */
+let jobs = [], hot = -1;
+const stored = key => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } };
+const jobLink = j => j.path ? (/\.github\.io$/.test(location.hostname) ? '' : 'https://ghosthourlabs.github.io') + j.path : null;
+const jobState = j => { const n = j.here ? STATIONS.filter(s => solved[s.id]).length : j.progress ? Math.min(j.progress.of, Object.values(stored(j.progress.store)).filter(Boolean).length) : 0; return { n, of: j.here ? STATIONS.length : j.progress?.of }; };
+const CARD = { top: 170, h: 236, gap: 22 };
+const jobBoard = drawn(1024, 1024, (g, w, h) => {
+  const f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, '#0a1230'); f.addColorStop(1, '#1d0a2c'); g.fillStyle = f; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(0,229,255,.07)'; for (let i = 0; i < w; i += 32) { g.strokeRect(i, -1, 0.1, h + 2); g.strokeRect(-1, i, w + 2, 0.1); }
+  const mono = (px, style = '') => { g.font = `${style} ${px}px "DejaVu Sans Mono",monospace`; }; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillStyle = '#eafcff'; mono(64, 'italic bold'); g.fillText('JOB BOARD', 56, 104); mono(24); g.fillStyle = '#ff3cc8'; g.fillText('pick your poison', 58, 144);
+  for (let i = 0; i < Math.max(3, Math.min(jobs.length, 3)); i++) {
+    const j = jobs[i], y = CARD.top + i * (CARD.h + CARD.gap); if (!j) continue; const { n, of } = jobState(j), full = of && n === of, ink = full ? '#3dffb0' : j.here ? '#00e5ff' : '#ff3cc8';
+    g.fillStyle = hot === i ? 'rgba(40,70,140,.62)' : 'rgba(10,20,48,.82)'; g.fillRect(48, y, w - 96, CARD.h); g.strokeStyle = ink; g.lineWidth = hot === i ? 5 : 2.5; g.strokeRect(48, y, w - 96, CARD.h); g.fillStyle = ink; g.fillRect(48, y, 10, CARD.h);
+    mono(20); g.fillText((j.tag + (j.here ? '  ·  you are here' : '')).toUpperCase(), 84, y + 42); mono(38, 'bold'); g.fillStyle = '#f2fbff'; g.fillText(j.title, 84, y + 92);
+    mono(23); g.fillStyle = '#a9c6d8'; let line = '', row = 0; for (const word of j.text.split(' ')) { if (g.measureText(line + word).width > w - 190) { g.fillText(line, 84, y + 134 + row++ * 31); line = ''; } line += word + ' '; } g.fillText(line, 84, y + 134 + row * 31);
+    if (of) { const bw = 560 / of; for (let k = 0; k < of; k++) { g.fillStyle = k < n ? '#3dffb0' : 'rgba(120,150,190,.25)'; g.fillRect(84 + k * bw, y + CARD.h - 32, bw - 6, 12); } g.fillStyle = '#d7f6ff'; g.fillText(`${n}/${of}`, 84 + 560 + 14, y + CARD.h - 18); }
+    if (!j.here) { g.textAlign = 'right'; g.fillStyle = ink; mono(23, 'bold'); g.fillText('OPEN >', w - 78, y + CARD.h - 18); g.textAlign = 'left'; }
+  }
+  g.fillStyle = '#6d86a6'; mono(22, 'italic'); g.fillText('house rule: nobody moves the cat.', 56, h - 44);
+});
+const boardFace = face(scene, 1.3, 1.3, 0.35, 1.62, ROOM.z - 0.025, new T.MeshBasicMaterial({ map: jobBoard.tex, color: 0xb8b8b8 }), Math.PI);
+fetch('ctfs.json').then(r => r.json()).then(list => { jobs = list; jobBoard.redraw(); listJobs(); }).catch(() => {});
+function openJob(j) {
+  if (j.here) { leave(); return; }
+  if (j.track && lab) { lab.S.track = j.track; lab.win.saveState(); location.href = '../index.html'; } else if (j.track) location.href = '../index.html'; else if (jobLink(j)) location.href = jobLink(j);
+}
+function listJobs() { $('jobs').replaceChildren(...jobs.map(j => { const b = document.createElement('button'); b.textContent = j.here ? 'Stay here' : j.title; b.onclick = () => openJob(j); return b; })); }
+
 let lab = null;      // { win, doc, term, A, S, CWD }
 const used = new Set(), dirty = new Set(); // monitors someone has sat at; monitors to repaint
 let active = 0;      // workstation that owns the shell right now
@@ -257,6 +292,7 @@ const asked = { low: 0, medium: 1, high: 2 }[new URLSearchParams(location.search
 let quality = asked ?? 2;
 function setQuality(q) {
   quality = q; wetFloor.visible = q === 2; if (dryFloor) dryFloor.visible = q < 2;
+  city.detail(q > 0);
   const ratio = Math.min(devicePixelRatio, [1, 1, 1.5][q]);
   renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio);
 }
@@ -315,6 +351,7 @@ function sync() {
   if (JSON.stringify(now) === JSON.stringify(solved)) return;
   const before = Object.values(solved).filter(Boolean).length; solved = copy(now); sign.redraw();
   const done = STATIONS.filter(s => solved[s.id]).length; if (done > before) holo?.solved(done, STATIONS.length);
+  jobBoard.redraw();
   views.forEach((v, i) => {
     const ok = !!solved[STATIONS[i].id];
     glowRim(i); v.light.color.set(ok ? GREEN : EDGE[i]); v.tag.redraw();
@@ -345,7 +382,7 @@ async function connect() {
 /* ---------- moving, sitting, standing ---------- */
 const me = { x: -1.45, z: 2.25, yaw: -0.42, pitch: -0.1 };
 // furniture to walk around: [x0, x1, z0, z1], body width included
-const BLOCKS = [[-0.92, 1.56, 2.08, 9], [-9, -2.95, 1.25, 9], [3.05, 9, 1.3, 2.45], [-9, -1.2, 2.45, 9]];
+const BLOCKS = [[-0.92, 1.56, 2.08, 9], [-9, -2.95, 1.25, 9], [3.05, 9, 1.3, 2.45], [-9, 0.5, 2.45, 9]];
 let seated = null, tween = null;
 const held = new Set();
 
@@ -362,7 +399,46 @@ function glide(to, done) {
   if (calm) { tween = null; place(to); done(); return; }
   tween = { from, to, start: performance.now(), done };
 }
+/* ---------- places to go besides the desks: 'game', 'board', 'talk' ---------- */
+let visit = null;
+const fit = (w, h, k) => { const v = Math.tan(camera.fov * Math.PI / 360); return Math.max(h / (2 * v * k), w / (2 * v * camera.aspect * k)); };
+function visitPose(where) {
+  if (where === 'game') { const d = fit(0.43, 0.344, 0.6), a = 0.254, l = 0.047 + Math.cos(a) * d; return { x: -ROOM.x + 0.39 + l, y: 1.27 + Math.sin(a) * d, z: 1.87, yaw: Math.PI / 2, pitch: -a }; }
+  if (where === 'board') return { x: 0.35, y: 1.6, z: ROOM.z - 0.025 - fit(1.3, 1.3, 0.84), yaw: Math.PI, pitch: 0 };
+  const dx = me.x - HOLO.x, dz = me.z - HOLO.z, d = Math.hypot(dx, dz) || 1, far = 2.1, x = HOLO.x + dx / d * far, z = HOLO.z + dz / d * far; return { x: Math.max(-3.2, Math.min(3.2, x)), y: 1.5, z: Math.min(2.7, z), yaw: Math.atan2(dx, dz), pitch: -0.2 };
+}
+function go(where) {
+  if (visit === where) return; if (seated !== null) stand(); leave(true); visit = where; held.clear(); document.body.classList.add('visit'); document.body.dataset.visit = where;
+  if (where === 'talk') { holo?.attend(true); if (holo) holo.say(mind.greet(), 'idle'); }
+  glide(visitPose(where), () => { if (visit !== where) return; if (where === 'game') { game.start('play'); tip('← → to move · space to fire · Esc to leave', 0); } if (where === 'talk') $('say').focus({ preventScroll: true }); });
+}
+function leave(moving) {
+  clearTimeout(onward); if (!visit) return; const was = visit; visit = null; hot = -1; document.body.classList.remove('visit'); delete document.body.dataset.visit; canvas.classList.remove('hot');
+  if (was === 'game') game.start('demo'); if (was === 'board') jobBoard.redraw(); if (was === 'talk') { holo?.attend(false); $('say').blur(); } tip('');
+  Object.assign(me, { game: { x: -2.6, z: 1.6, yaw: Math.PI / 2, pitch: -0.05 }, board: { x: 0.35, z: 1.95, yaw: Math.PI, pitch: 0 }, talk: { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: -0.05 } }[was]);
+  if (!moving) { tween = null; glide({ ...me, y: EYE }, () => {}); }
+}
+let onward = 0; const mind = makeMind({ done: () => STATIONS.filter(s => solved[s.id]).length, total: STATIONS.length });
+function converse(text) {
+  if (!holo || !text.trim()) return; const { text: reply, act } = mind.answer(text); holo.say(reply, ['point', 'shrug', 'cheer', 'dance'].includes(act) ? act : 'idle');
+  const log = $('log'); for (const [who, t] of [['you', text], ['ghost', reply]]) { const p = document.createElement('p'); p.className = who; p.textContent = t; log.append(p); } while (log.children.length > 6) log.firstChild.remove(); log.scrollTop = log.scrollHeight;
+  if (act === 'music') { if (!sound.audible()) $('sound').click(); sound.music(true); } if (act === 'coffee') { brewed = performance.now() / 1000; sound.coffee(); } if (act === 'phone') sound.phone();
+  clearTimeout(onward); // a new line cancels what the last one set in motion
+  if (act === 'board' || act === 'game') onward = setTimeout(() => visit === 'talk' && go(act), 3200); if (act === 'bye') onward = setTimeout(() => visit === 'talk' && leave(), 2200);
+}
+$('chat').onsubmit = e => { e.preventDefault(); const t = $('say').value; $('say').value = ''; converse(t); };
+$('say').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') leave(); });
+let tipTimer = 0; const TIP = $('tip').textContent;
+function tip(text, secs = 4) { $('tip').textContent = text || TIP; clearTimeout(tipTimer); if (text && secs) tipTimer = setTimeout(() => { $('tip').textContent = TIP; }, secs * 1000); }
+const TOUCH = { // what a click does, and what the pointer says about it
+  holo: ['Talk to the hologram', () => go('talk')], game: ['PHREAKERS: click to play', () => go('game')], board: ['Job board: more CTFs', () => go('board')],
+  boombox: ['Boombox', () => { if (!sound.audible()) $('sound').click(); tip(sound.music() ? 'Now playing: night shift' : 'Music off'); }],
+  phone: ['Payphone', () => { sound.phone(); tip(sound.audible() ? 'The number you have dialed is listening.' : 'You lift the receiver. Turn the sound on to hear it.'); }],
+  cat: ['Root, the cat', () => { sound.purr(); tip('Root purrs. She has seen worse operators.'); }], coffee: ['Coffee', () => { brewed = performance.now() / 1000; sound.coffee(); tip('Fresh cup. Back to work.'); }],
+};
+
 function sit(i) {
+  leave(true);
   if (seated === i) return;
   frame.classList.remove('on'); used.add(i); own(i); seated = i; document.body.classList.add('seated');
   buttons.forEach((b, n) => b.classList.toggle('at', n === i));
@@ -393,34 +469,44 @@ const buttons = STATIONS.map((s, i) => {
   const b = document.createElement('button'); b.textContent = label(i); b.style.marginRight = '8px';
   b.onclick = () => sit(i); $('stations').append(b); return b;
 });
-$('stand').onclick = stand;
+$('stand').onclick = () => visit ? leave() : stand();
 
+const PAD = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', Space: 'f', ArrowUp: 'f', KeyW: 'f', Enter: 'f' };
+for (const b of $('pad').children) { b.onpointerdown = e => { e.preventDefault(); game.press(b.dataset.k, true); }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => game.press(b.dataset.k, false); }
 const MOVES = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') stand();
+  if (visit === 'game' && PAD[e.code]) { game.press(PAD[e.code], true); e.preventDefault(); return; }
+  if (e.key === 'Escape') { if (visit) leave(); else stand(); }
+  else if (e.code === 'KeyT' && !visit && seated === null && !e.ctrlKey && !e.metaKey) { e.preventDefault(); go('talk'); }
   else if (/^Digit[1-5]$/.test(e.code) && !e.ctrlKey && !e.metaKey) sit(+e.code[5] - 1);
-  else if (MOVES[e.code] && seated === null) { held.add(MOVES[e.code]); e.preventDefault(); }
+  else if (MOVES[e.code] && seated === null && !visit) { held.add(MOVES[e.code]); e.preventDefault(); }
 });
-addEventListener('keyup', e => held.delete(MOVES[e.code]));
+addEventListener('keyup', e => { held.delete(MOVES[e.code]); if (PAD[e.code]) game.press(PAD[e.code], false); });
 addEventListener('blur', () => held.clear());
 
-const touch = new T.Mesh(new T.CylinderGeometry(0.34, 0.34, 1.6, 12), new T.MeshBasicMaterial({ visible: false })); touch.position.set(HOLO.x, 0.9, HOLO.z); touch.userData.station = 'holo'; scene.add(touch); touch.updateMatrixWorld();
+const targets = [['holo', 0.62, 1.6, 0.62, HOLO.x, 0.9, HOLO.z], ['game', 0.8, 1.75, 0.66, -ROOM.x + 0.4, 0.88, 1.87], ['boombox', 0.46, 0.34, 0.24, -1.02, 0.54, ROOM.z - 0.24], ['phone', 0.42, 0.75, 0.24, -1.22, 1.32, ROOM.z - 0.12], ['cat', 0.46, 0.24, 0.36, 0.33, 0.52, 2.7], ['coffee', 0.4, 0.5, 0.36, ROOM.x - 0.33, 1.05, 1.82]]
+  .map(([name, w, h, d, x, y, z]) => { const m = box(scene, w, h, d, x, y, z, new T.MeshBasicMaterial({ visible: false })); m.userData.station = name; m.updateMatrixWorld(); return m; });
+boardFace.userData.station = 'board'; targets.push(boardFace);
 const ray = new T.Raycaster(); let grab = null;
 function aim(e) {
   ray.setFromCamera(new T.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
-  const hit = ray.intersectObjects([...views.map(v => v.mesh), touch])[0];
-  return hit ? hit.object.userData.station : null; // a number, or 'holo'
+  const hit = ray.intersectObjects([...views.map(v => v.mesh), ...targets])[0];
+  aim.card = hit?.object === boardFace ? jobs.findIndex((_, i) => { const y = (1 - hit.uv.y) * 1024 - CARD.top - i * (CARD.h + CARD.gap); return y > 0 && y < CARD.h; }) : -1;
+  return hit ? hit.object.userData.station : null; // a desk number, or a name in TOUCH
 }
 canvas.addEventListener('pointerdown', e => { grab = { x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => {
   if (seated !== null || tween) return;
-  if (!grab) { canvas.classList.toggle('hot', aim(e) !== null); return; }
+  if (visit === 'board') { aim(e); canvas.classList.toggle('hot', aim.card >= 0); if (hot !== aim.card) { hot = aim.card; jobBoard.redraw(); } return; } if (visit === 'game') return;
+  if (!grab) { const w = visit ? null : aim(e); canvas.classList.toggle('hot', w !== null); if (w !== aim.last) { aim.last = w; if (TOUCH[w]) tip(TOUCH[w][0], 0); else if (!tipTimer || $('tip').textContent !== TIP) tip(''); } return; }
+  if (visit) return;
   const dx = e.clientX - grab.x, dy = e.clientY - grab.y; grab.x = e.clientX; grab.y = e.clientY; grab.moved += Math.abs(dx) + Math.abs(dy);
   me.yaw += dx * 0.004; me.pitch = Math.max(-1.1, Math.min(1.1, me.pitch + dy * 0.004));
 });
 canvas.addEventListener('pointerup', e => {
   const tap = grab && grab.moved < 6; grab = null;
-  if (tap && seated === null && !tween) { const i = aim(e); if (i === 'holo') holo?.poke(); else if (i !== null) sit(i); }
+  if (!tap || seated !== null || tween) return; const i = aim(e);
+  if (visit === 'board') { if (aim.card >= 0) openJob(jobs[aim.card]); } else if (!visit) { if (TOUCH[i]) TOUCH[i][1](); else if (i !== null) sit(i); }
 });
 canvas.addEventListener('pointercancel', () => { grab = null; });
 
@@ -438,6 +524,7 @@ function walk(dt) {
       const out = [[me.x - x0, 'x', x0], [x1 - me.x, 'x', x1], [me.z - z0, 'z', z0], [z1 - me.z, 'z', z1]].sort((a, b) => a[0] - b[0])[0]; me[out[1]] = out[2];
     }
     me.x = Math.max(-ROOM.x + 0.4, Math.min(ROOM.x - 0.4, me.x));
+    if (me.x > 0.95 && me.x < 1.77) me.z = Math.max(-2.1, me.z); // the antenna's tripod
     me.z = Math.max(-ROOM.z + 0.9, Math.min(ROOM.z - 0.4, me.z));
   }
   place({ ...me, y: EYE });
@@ -447,26 +534,13 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   if (seated !== null && !tween) { place(seatPose(seated)); showShell(); }
+  if (visit && visit !== 'talk' && !tween) place(visitPose(visit));
 }
 addEventListener('resize', resize); place({ ...me, y: EYE }); resize();
 
-/* ---------- sound: off until asked for; everything is synthesised ---------- */
-let audio = null;
-function blip() { // the hologram's voice
-  if (audio?.state !== 'running') return;
-  for (let i = 0; i < 7; i++) { const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime + i * 0.07; o.type = 'square'; o.frequency.value = 180 + Math.random() * 260; v.gain.setValueAtTime(0.018, t); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.06); o.connect(v).connect(audio.destination); o.start(t); o.stop(t + 0.07); }
-}
-$('sound').onclick = () => {
-  if (!audio) {
-    audio = new AudioContext(); const b = audio.createBuffer(1, audio.sampleRate * 4, audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    for (const [type, f, q, vol] of [['bandpass', 1500, 0.4, 0.035], ['lowpass', 150, 0.8, 0.16], ['bandpass', 420, 6, 0.03]]) { // rain, ventilation, server fans
-      const n = audio.createBufferSource(), k = audio.createBiquadFilter(), v = audio.createGain(); n.buffer = b; n.loop = true; k.type = type; k.frequency.value = f; k.Q.value = q; v.gain.value = vol; n.connect(k).connect(v).connect(audio.destination); n.start(0, Math.random() * 3);
-    }
-  } else if (audio.state === 'running') audio.suspend(); else audio.resume();
-  const on = $('sound').getAttribute('aria-pressed') !== 'true'; $('sound').setAttribute('aria-pressed', on); $('sound').textContent = on ? 'Sound on' : 'Sound off';
-};
+$('sound').onclick = () => { const on = sound.toggle(); $('sound').setAttribute('aria-pressed', on); $('sound').textContent = on ? 'Sound on' : 'Sound off'; };
 
-let last = 0, blink = 0;
+let last = 0, blink = 0, drawnAt = 0;
 function floorLight() { // where the floor sits in its light image, read off the model's corners
   const p = dryFloor.geometry.attributes.position, u = dryFloor.geometry.attributes.storedUv, at = [0, 1, 2].map(i => new T.Vector3().fromBufferAttribute(p, i).applyMatrix4(dryFloor.matrixWorld));
   const from = new T.Matrix3().set(at[0].x, at[1].x, at[2].x, at[0].z, at[1].z, at[2].z, 1, 1, 1).invert(), to = new T.Matrix3().set(u.getX(0), u.getX(1), u.getX(2), u.getY(0), u.getY(1), u.getY(2), 1, 1, 1);
@@ -475,7 +549,7 @@ function floorLight() { // where the floor sits in its light image, read off the
 furnish().then(() => {
   wetFloor.material.uniforms.map.value = tile('concrete', 2, true); wetFloor.material.uniforms.light.value = lightFloor; wetFloor.material.uniforms.toLight.value = floorLight();
   reflectRoom(); setQuality(quality); resize(); $('loading').remove();
-  makeHologram(scene, HOLO, { calm, said: blip }).then(h => { holo = h; }, e => console.warn('hologram not loaded', e)); // the room works without it
+  makeHologram(scene, HOLO, { calm, said: t => sound.speak(t, visit === 'talk' && mind.swedish) }).then(h => { holo = h; }, e => console.warn('hologram not loaded', e)); // the room works without it
 }).catch(e => { $('loading').textContent = 'The room could not be loaded. Use Classic view below, or reload the page.'; console.error(e); });
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -487,11 +561,13 @@ renderer.setAnimationLoop(now => {
     const k = w.t * w.t * (3 - 2 * w.t), p = {};
     for (const key in w.from) p[key] = w.from[key] + (w.to[key] - w.from[key]) * k;
     place(p); if (w.t === 1) { tween = null; w.done(); }
-  } else if (seated === null) walk(dt);
-  if (!calm && now - blink > 90) { blink = now; phase += 0.12; flicker(); scope.redraw(); if (seated === null) arcade.redraw(); }
-  holo?.update(now, camera.position, seated !== null || !!tween);
-  if (!calm) rain.offset.y = (now * 0.000006) % 1;
-  if (seated === null && !tween) watchSpeed(now); else slow.from = 0;
+  } else if (seated === null && !visit) walk(dt);
+  if (!calm && now - blink > 90) { blink = now; phase += 0.12; flicker(); scope.redraw(); }
+  if (visit === 'game' || (seated === null && !calm && now - drawnAt > 60)) { for (let k = Math.min(0.1, (now - drawnAt) / 1000); k > 0; k -= 1 / 60) game.step(Math.min(k, 1 / 60)); drawnAt = now; arcade.redraw(); }
+  animate(now);
+  holo?.update(now, camera.position, seated !== null || !!visit || !!tween);
+  city.update(now);
+  if (seated === null && !tween && !visit) watchSpeed(now); else slow.from = 0;
   draw();
 });
 

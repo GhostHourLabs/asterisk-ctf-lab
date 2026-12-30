@@ -8,8 +8,11 @@ Practice only. Optional: the classic view in `../index.html` stays the default.
 - Names in the room stay vague on purpose: no protocols, ports, techniques or commands.
 - `?q=low|medium|high` forces the picture quality. Otherwise it drops by itself on slow computers.
 - `terminal.js` gives the console the look and keys of an ordinary terminal window (prompt after the output, block cursor, Tab, Ctrl+C, per-monitor history). It wraps the engine's `out`, `run`, `setPS1`, `echoCmd`, `setTimeout`, `C.ls` and `C.clear`; the classic page does not use it.
-- `hologram.js` shows the mascot (`assets/robot.glb`) on the floor projector. It looks at the visitor, talks and cheers for flags, but gives no hints. If it cannot load, the room works without it.
-- Test: `node den/test-den.js` (see the top of that file).
+- `hologram.js` shows the mascot (`assets/robot.glb`) on the floor projector. It looks at the visitor and cheers for flags. If it cannot load, the room works without it.
+- `talk.js` is what it can say: a list of rules in English and Swedish, not an AI service. Nothing typed is sent anywhere. **Never add hints, answers or addresses to it.**
+- `ctfs.json` is the job board over the sofa. Add a line there to add a CTF (`path` is an address on the same site; the board has room for three). `progress.store` names the localStorage entry the other CTF saves its solved challenges in.
+- `city.js` draws the view and the rain on the glass, `game.js` is the arcade game, `sound.js` makes all sound in the browser (off until asked for).
+- Test: `node den/test-den.js` solves the five flags, `node den/test-room.js` uses everything else (see the top of each file).
 
 ## Rebuilding the room
 
@@ -19,9 +22,8 @@ It needs `pip install bpy==5.3.1` (Python 3.13), a second environment with `nump
 
     python src/build.py preview look.png main     # quick look; also left, desk, rack, rear, chair
     python src/textures.py tex                    # surface textures
-    python src/city.py city.png                   # view from the window
     python src/build.py bake baked 0.5            # shapes and stored light, about 15 minutes on 4 cores
-    python src/pack.py baked city.png tex assets  # cleans and compresses the light images
+    python src/pack.py baked tex assets           # cleans and compresses the light images
     node src/pack.mjs baked/raw.glb assets/den.glb
     python src/robot.py bake robot && node src/pack.mjs robot/robot.glb assets/robot.glb   # the hologram
 

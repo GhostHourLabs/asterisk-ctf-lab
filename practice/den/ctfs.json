@@ -1,0 +1,5 @@
+[
+  { "title": "Asterisk PBX", "tag": "voice", "text": "Five workstations in this room. A phone system that trusts too much.", "here": true },
+  { "title": "Asterisk PBX: assumed breach", "tag": "office to voice", "text": "You already have a foothold. Nine steps, attack and defence. Opens the classic view.", "track": "breach" },
+  { "title": "GhostHourSec Warm-Up", "tag": "beginner", "text": "Nine short browser challenges. A good first night shift.", "path": "/ghosthoursec-ctf/", "progress": { "store": "ghs_state", "of": 9 } }
+]

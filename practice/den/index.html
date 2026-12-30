@@ -22,7 +22,17 @@
   button.done{color:var(--green);border-color:rgba(61,255,176,.6)}
   #tip{position:fixed;top:16px;left:50%;transform:translateX(-50%);max-width:92vw;font-size:12px;color:var(--dim);background:rgba(5,6,15,.78);border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-align:center;pointer-events:none}
   body.seated #tip{display:none}
-  body:not(.seated) #stand{display:none}
+  body:not(.seated):not(.visit) #stand{display:none}
+  body.visit:not([data-visit=game]) #tip,body.visit #stations,#jobs,#talk,#pad{display:none}
+  body[data-visit=board] #jobs{display:contents}
+  body[data-visit=talk] #talk{display:block}
+  #talk{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);width:min(560px,94vw);background:rgba(5,6,15,.8);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+  #log{max-height:118px;overflow:auto;line-height:1.45}
+  #log p{margin:0 0 5px}#log .you{color:var(--dim)}#log .you::before{content:"you: "}#log .ghost{color:var(--cyan)}#log .ghost::before{content:"ghost: "}
+  #chat{display:flex;gap:8px}
+  #say{flex:1;min-width:0;font:16px var(--mono);color:var(--txt);background:#04060f;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  #say:focus{outline:0;border-color:var(--cyan)}
+  @media (pointer:coarse){body[data-visit=game] #pad{display:flex;justify-content:space-between;position:fixed;left:14px;right:14px;bottom:64px;pointer-events:none}#pad button{pointer-events:auto;font-size:24px;width:72px;height:72px;touch-action:none;user-select:none}}
   #room{filter:contrast(1.03)}
   #lens{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.42) 100%)}
   body.seated #lens{display:none}
@@ -35,10 +45,13 @@
 <iframe id="shell" src="../index.html" title="Practice console"></iframe>
 <div id="lens"></div>
 <div id="loading" role="status">Unlocking the door…</div>
-<div id="tip">WASD / arrows to walk · drag to look · click a monitor (or press 1–5) to sit down · Esc to stand up · click the hologram to talk</div>
+<div id="tip">WASD / arrows to walk · drag to look · click a monitor (or press 1–5) to sit down · T to talk · click things to use them</div>
+<div id="pad"><button data-k="l" aria-label="Left">◀</button><button data-k="f" aria-label="Fire">●</button><button data-k="r" aria-label="Right">▶</button></div>
+<section id="talk" aria-label="Talk to the hologram"><div id="log" aria-live="polite"></div><form id="chat"><input id="say" maxlength="160" autocomplete="off" placeholder="Say something… (English or Swedish)" aria-label="Say something to the hologram"><button>Say</button></form></section>
 <nav id="hud" aria-label="Workstations">
   <span id="stations"></span>
-  <button id="stand">Stand up (Esc)</button>
+  <span id="jobs"></span>
+  <button id="stand">Back (Esc)</button>
   <button id="sound" aria-pressed="false">Sound off</button>
   <a class="link" href="../index.html">Classic view</a>
 </nav>

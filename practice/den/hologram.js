@@ -31,7 +31,7 @@ const POSES = {
   cheer: { armL: [-2.6, 0.45], foreL: [-0.4, 0], armR: [-2.6, -0.45], foreR: [-0.4, 0] },
   shrug: { armL: [-0.25, 0.4], foreL: [-1.35, 0.5], armR: [-0.25, -0.4], foreR: [-1.35, -0.5] },
 };
-const TALK = ['so you think you can hack?', 'read the man page. then read it again.', 'patience beats brute force.', 'coffee first. root later.', 'write it down. you will forget.', 'stuck? walk around the room.'];
+const HELLO = 'so you think you can hack?';
 
 export async function makeHologram(scene, spot, { calm, said }) {
   const uniforms = { time: { value: 0 }, rise: { value: 0 }, glitch: { value: 0 }, tint: { value: new T.Color(0.16, 0.78, 1) } };
@@ -55,19 +55,24 @@ export async function makeHologram(scene, spot, { calm, said }) {
   r.font = 'bold 34px "DejaVu Sans Mono",monospace'; r.textAlign = 'center'; [...'GHOSTHOURSEC // GHOSTHOURSEC // '].forEach((ch, i, a) => { r.save(); r.rotate(i / a.length * Math.PI * 2); r.fillText(ch, 0, -188); r.restore(); });
   const rings = [[0.8, 0.02, 0.25], [1.02, 0.3, -0.12]].map(([size, y, speed]) => { const m = new T.Mesh(new T.PlaneGeometry(size, size), clear(ringTex)); m.rotation.x = -Math.PI / 2; m.position.y = y; m.renderOrder = 7; m.material.opacity = 0.5; m.userData.speed = speed; root.add(m); return m; });
 
-  const [g, words] = canvas(1024, 96), sign = new T.Mesh(new T.PlaneGeometry(1.5, 0.14), clear(words)); sign.position.y = 1.62; sign.renderOrder = 8; root.add(sign);
+  const [g, words] = canvas(1024, 256), sign = new T.Mesh(new T.PlaneGeometry(1.5, 0.375), clear(words)); sign.position.y = 1.72; sign.renderOrder = 8; root.add(sign);
   const lamp = new T.PointLight(0x33ccff, 0.7, 3.2, 1.6); lamp.position.set(0, 0.7, 0); root.add(lamp);
 
-  let line = '', typed = -1, since = 0, pose = 'idle', until = 0, hush = 0, turn = 0, next = 1, glitchAt = 3, born = null, tint = 0, last = 0;
-  function say(text, how = 'idle', secs = 5) { line = '> ' + text; typed = -1; since = uniforms.time.value; pose = how; hush = until = since + secs + text.length * 0.04; said?.(); }
-  function write(n) {
-    g.clearRect(0, 0, 1024, 96); if (n < 0) { words.needsUpdate = true; return; }
-    g.font = 'italic bold 40px "DejaVu Sans Mono",monospace'; g.textBaseline = 'middle'; const w = g.measureText(line).width, x = (1024 - w) / 2; g.fillStyle = tint ? '#6dffc4' : '#8ff0ff'; g.shadowColor = '#00c8ff'; g.shadowBlur = 12; g.fillText(line.slice(0, n), x, 50);
-    if (n < line.length || Math.floor(uniforms.time.value * 2) % 2) g.fillRect(x + g.measureText(line.slice(0, n)).width + 4, 30, 18, 38); words.needsUpdate = true;
+  let line = '', since = 0, pose = 'idle', until = 0, hush = 0, turn = 0, glitchAt = 3, born = null, tint = 0, last = 0;
+  function say(text, how = 'idle', secs = 3.5) {
+    line = '> ' + text; since = uniforms.time.value; pose = how; hush = since + secs + text.length * 0.06; until = how === 'dance' ? since + 9 : hush; said?.(text);
+    rows = ['']; g.font = FONT; for (const w of line.split(' ')) { const t = (rows.at(-1) + ' ' + w).trim(); if (g.measureText(t).width > 900) rows.push(w); else rows[rows.length - 1] = t; }
   }
-  let near = false, shown = '';
+  const FONT = 'italic bold 40px "DejaVu Sans Mono",monospace'; let rows = [];
+  function write(n) { // typed out row by row, the last row resting just above the hair
+    g.clearRect(0, 0, 1024, 256); if (n < 0) { words.needsUpdate = true; return; }
+    g.font = FONT; g.textBaseline = 'middle'; g.fillStyle = tint ? '#6dffc4' : '#8ff0ff'; g.shadowColor = '#00c8ff'; g.shadowBlur = 12; let left = n;
+    rows.forEach((t, i) => { const y = 222 - (rows.length - 1 - i) * 52, x = (1024 - g.measureText(t).width) / 2, part = t.slice(0, Math.max(0, left)); g.fillText(part, x, y); if (left >= 0 && (left <= t.length || i === rows.length - 1) && (left < t.length || Math.floor(uniforms.time.value * 2) % 2)) g.fillRect(x + g.measureText(part).width + 4, y - 20, 18, 38); left -= t.length + 1; });
+    words.needsUpdate = true;
+  }
+  let attentive = false, near = false, shown = '';
   return {
-    root, poke() { say(TALK[next++ % TALK.length], next % 2 ? 'shrug' : 'point'); },
+    root, say, attend(on) { attentive = on; if (on) near = true; },
     solved(n, all) { say(n === all ? 'respect. the den is yours.' : `${n} down. ${all - n} to go.`, 'cheer', 7); uniforms.glitch.value = 1; tint = n === all ? 1 : 0; uniforms.tint.value.setRGB(...(tint ? [0.16, 1, 0.55] : [0.16, 0.78, 1])); },
     update(now, eye, quiet) {
       const dt = Math.min(0.5, (now - last) / 1000); last = now;
@@ -78,12 +83,12 @@ export async function makeHologram(scene, spot, { calm, said }) {
       if (Math.abs(off) > 0.5 || calm) turn += off * (calm ? 1 : 1 - Math.exp(-dt * 2)); figure.rotation.y = turn;               // the body follows slowly, the head at once
       J.head.rotation.y += (Math.max(-0.9, Math.min(0.9, wrap(want - turn))) - J.head.rotation.y) * ease;
       J.head.rotation.x += (Math.max(-0.3, Math.min(0.3, (1.15 - eye.y) / Math.max(d, 0.7) * 0.5)) - J.head.rotation.x) * ease;
-      J.head.rotation.z = calm ? 0 : Math.sin(t * 0.7) * 0.05;
-      if (!quiet && !near && d < 2.6 && t - born > 1.6) { near = true; if (t > hush) say(TALK[0], 'point'); } else if (d > 3.2) near = false;
+      J.head.rotation.z = calm ? 0 : pose === 'dance' ? Math.sin(t * 8) * 0.16 : Math.sin(t * 0.7) * 0.05 + (attentive ? 0.07 : 0);
+      if (!quiet && !near && d < 2.6 && t - born > 1.6) { near = true; if (t > hush) say(HELLO, 'point'); } else if (d > 3.2) near = false;
       if (t > until) pose = 'idle';
-      for (const [k, [x, z]] of Object.entries(POSES[pose])) { const j = J[k], sway = calm ? 0 : Math.sin(t * 1.4 + (k.endsWith('L') ? 0 : 1)) * 0.03; j.rotation.x += (x + sway - j.rotation.x) * (calm ? 1 : 1 - Math.exp(-dt * 6)); j.rotation.z += (z - j.rotation.z) * (calm ? 1 : 1 - Math.exp(-dt * 6)); }
+      const party = pose === 'dance'; for (let [k, [x, z]] of Object.entries(party ? POSES.cheer : POSES[pose])) { if (party) { const b = Math.sin(t * 8 + (k.endsWith('L') ? 0 : Math.PI)); x = k.startsWith('arm') ? -1.7 + b * 0.7 : -0.9 + b * 0.5; } const j = J[k], sway = calm ? 0 : Math.sin(t * 1.4 + (k.endsWith('L') ? 0 : 1)) * 0.03; j.rotation.x += (x + sway - j.rotation.x) * (calm ? 1 : 1 - Math.exp(-dt * 6)); j.rotation.z += (z - j.rotation.z) * (calm ? 1 : 1 - Math.exp(-dt * 6)); }
       if (!calm) {
-        J.body.position.y = Math.sin(t * 1.4) * 0.006; if (t > glitchAt) { U.glitch.value = 0.8; glitchAt = t + 4 + Math.random() * 7; } U.glitch.value *= Math.exp(-dt * 6);
+        J.body.position.y = pose === 'dance' ? Math.abs(Math.sin(t * 8)) * 0.05 : Math.sin(t * 1.4) * 0.006; J.body.rotation.z = pose === 'dance' ? Math.sin(t * 4) * 0.07 : 0; if (t > glitchAt) { U.glitch.value = 0.8; glitchAt = t + 4 + Math.random() * 7; } U.glitch.value *= Math.exp(-dt * 6);
         rings.forEach(m => { m.rotation.z = t * m.userData.speed; }); lamp.intensity = 0.7 + Math.sin(t * 23) * 0.03 - U.glitch.value * 0.3;
       }
       const n = t < hush ? Math.min(line.length, Math.floor((t - since) * 26)) : -1, key = n + ':' + (n < 0 ? 0 : Math.floor(t * 2) % 2) + line; if (key !== shown) { shown = key; write(n); }
