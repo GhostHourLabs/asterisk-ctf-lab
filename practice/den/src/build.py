@@ -10,7 +10,7 @@ mode, out = sys.argv[1], sys.argv[2]
 bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene
 model.build()
 TO = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # page axes -> Blender axes
-GLOW = dict(neon_mag=(1, .07, .55, 17), neon_cyan=(.03, .72, 1, 17), bulb=(1, .56, .25, 60), exit=(.1, 1, .35, 2.5), e_sign=(1, .10, .55, 1.6), e_city=(.32, .27, .75, 1.3), scr=(.45, .62, 1, .7), led_red=(1, .05, .03, 3))
+GLOW = dict(neon_mag=(1, .07, .55, 17), neon_cyan=(.03, .72, 1, 17), neon_edge=(1, .07, .55, 5), neon_ring=(.03, .72, 1, 14), bulb=(1, .56, .25, 60), exit=(.1, 1, .35, 2.5), e_sign=(1, .10, .55, 1.6), e_city=(.32, .27, .75, 1.3), scr=(.45, .62, 1, .7), led_red=(1, .05, .03, 3))
 def material(name):
     m = bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']
     c, r, k = model.MAT.get(name, ((.5, .5, .5), .5, 0)); b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = r; b.inputs['Metallic'].default_value = k
@@ -34,7 +34,7 @@ S.world = bpy.data.worlds.new('w'); S.world.use_nodes = True; S.world.node_tree.
 S.render.engine = 'CYCLES'; C = S.cycles; C.device = 'CPU'; C.max_bounces = 6; C.diffuse_bounces = 5; C.caustics_reflective = C.caustics_refractive = False; C.sample_clamp_indirect = 4; C.use_denoising = True
 S.view_settings.view_transform = 'AgX'
 if mode == 'preview':
-    cams = dict(main=((0, 1.6, 2.6), (0, 1.35, -2)), left=((.9, 1.5, 1.6), (-3.2, 1.1, -.6)), desk=((.55, 1.45, -1.35), (-.15, .95, -2.7)), rack=((-1.9, 1.35, -.5), (-3.6, 1.1, -.75)), rear=((-.5, 1.6, -1.6), (-.6, 1.3, 3)), chair=((1.6, 1.3, -.7), (.6, .6, -1.9)))
+    cams = dict(main=((0, 1.6, 2.6), (0, 1.35, -2)), left=((.9, 1.5, 1.6), (-3.2, 1.1, -.6)), desk=((.55, 1.45, -1.35), (-.15, .95, -2.7)), rack=((-1.9, 1.35, -.5), (-3.6, 1.1, -.75)), rear=((-.5, 1.6, -1.6), (-.6, 1.3, 3)), chair=((1.6, 1.3, -.7), (.6, .6, -1.9)), wires=((-1.2, .55, .3), (-2.5, .35, -3)), wires3=((.75, .5, -1.3), (-.15, .4, -3.2)), w1=((-1.75, .55, -2.75), (-3.0, .4, -2.6)), w2=((.75, .55, -2.95), (-.4, .4, -2.95)), w3=((-3.1, .3, 1.35), (-3.85, .45, .5)), arcade=((-1.6, 1.5, .6), (-3.8, .9, 2.0)), coffee=((1.8, 1.5, .6), (4, .95, 2.0)), sofa=((0, 1.6, -.9), (0, .8, 3.2)))
     a, b = cams[sys.argv[3] if len(sys.argv) > 3 else 'main']; cd = bpy.data.cameras.new('c'); cd.lens_unit = 'FOV'; cd.angle = 1.45; co = bpy.data.objects.new('c', cd); S.collection.objects.link(co)
     co.location = TO @ Vector(a); co.rotation_euler = (co.location - TO @ Vector(b)).to_track_quat('Z', 'Y').to_euler(); S.camera = co
     S.render.resolution_x, S.render.resolution_y = 960, 560; C.samples = 40; S.render.filepath = out; t = time.time(); bpy.ops.render.render(write_still=True); print('render', time.time() - t)
@@ -45,14 +45,15 @@ Q = float(sys.argv[3]) if len(sys.argv) > 3 else 1
 os.makedirs(out, exist_ok=True); SCALE = 4.0
 for m in bpy.data.materials:   # light arriving at the surface: treat metal as matt while baking
     m.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value = 0
+GLOWING = ('neon_mag', 'neon_cyan', 'neon_edge', 'neon_ring', 'bulb', 'exit')
 def join(kind):
     obs = [o for (k, _), o in OBJ.items() if k == kind]; bpy.ops.object.select_all(action='DESELECT')
     for o in obs: o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='n')
     if len(obs) > 1: bpy.ops.object.join()
     o = bpy.context.view_layer.objects.active; o.name = kind; return o
 def solo(o): bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
-for n in ('neon_mag', 'neon_cyan', 'bulb', 'exit'): OBJ[('vx', n)].name = n   # glowing parts stay separate
-glow = {n: OBJ.pop(('vx', n)) for n in ('neon_mag', 'neon_cyan', 'bulb', 'exit')}
+for n in GLOWING: OBJ[('vx', n)].name = n   # glowing parts stay separate
+glow = {n: OBJ.pop(('vx', n)) for n in GLOWING}
 OBJ.pop(('vx', 'led_red'), None)
 fl, lm, vx = join('floor'), join('lm'), join('vx'); t = time.time()
 C.samples = int(256 * Q); BK = dict(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=12, use_clear=True)

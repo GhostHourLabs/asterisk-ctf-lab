@@ -8,6 +8,7 @@ Practice only. Optional: the classic view in `../index.html` stays the default.
 - Names in the room stay vague on purpose: no protocols, ports, techniques or commands.
 - `?q=low|medium|high` forces the picture quality. Otherwise it drops by itself on slow computers.
 - `terminal.js` gives the console the look and keys of an ordinary terminal window (prompt after the output, block cursor, Tab, Ctrl+C, per-monitor history). It wraps the engine's `out`, `run`, `setPS1`, `echoCmd`, `setTimeout`, `C.ls` and `C.clear`; the classic page does not use it.
+- `hologram.js` shows the mascot (`assets/robot.glb`) on the floor projector. It looks at the visitor, talks and cheers for flags, but gives no hints. If it cannot load, the room works without it.
 - Test: `node den/test-den.js` (see the top of that file).
 
 ## Rebuilding the room
@@ -22,5 +23,6 @@ It needs `pip install bpy==5.3.1` (Python 3.13), a second environment with `nump
     python src/build.py bake baked 0.5            # shapes and stored light, about 15 minutes on 4 cores
     python src/pack.py baked city.png tex assets  # cleans and compresses the light images
     node src/pack.mjs baked/raw.glb assets/den.glb
+    python src/robot.py bake robot && node src/pack.mjs robot/robot.glb assets/robot.glb   # the hologram
 
 `three.min.js` is three.js 0.188.0 (MIT, see `three.LICENSE`), reduced to the parts `den.js` uses.

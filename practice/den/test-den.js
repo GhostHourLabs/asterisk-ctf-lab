@@ -9,9 +9,10 @@ const slow = /tcpdump|dtls-mitm|arpspoof|transcribe|^$/;
 (async () => {
   const browser = await chromium.launch({ args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 800, height: 480 } }), errors = [];
-  page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', e => errors.push(e.message)); page.on('console', m => (m.type() === 'error' || /hologram not loaded/.test(m.text())) && errors.push(m.text()));
   await page.goto(BASE + '/den/?q=low');
   await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 60000 });
+  await page.waitForFunction(() => performance.getEntriesByName(new URL('assets/robot.glb', location).href).length, null, { timeout: 30000 });
   const data = await (await page.request.get(BASE + '/lab-data.json')).json();
   const submit = id => 'submit ' + Buffer.from(data.flags[id].b64, 'base64');
   const lab = page.frames()[1], prompt = () => lab.textContent('#ps1');

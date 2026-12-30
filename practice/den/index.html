@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>GhostHourLabs — The den (prototype)</title>
+<title>GhostHourLabs — The den</title>
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <style>
   :root{--cyan:#00e5ff;--mag:#ff3cc8;--bg:#05060f;--line:#1c2a4a;--txt:#d7f6ff;--dim:#7fa3b8;--green:#3dffb0;--mono:"DejaVu Sans Mono",ui-monospace,Menlo,Consolas,monospace}
@@ -35,10 +35,11 @@
 <iframe id="shell" src="../index.html" title="Practice console"></iframe>
 <div id="lens"></div>
 <div id="loading" role="status">Unlocking the door…</div>
-<div id="tip">WASD / arrows to walk · drag to look · click a monitor (or press 1–5) to sit down · Esc to stand up</div>
+<div id="tip">WASD / arrows to walk · drag to look · click a monitor (or press 1–5) to sit down · Esc to stand up · click the hologram to talk</div>
 <nav id="hud" aria-label="Workstations">
   <span id="stations"></span>
   <button id="stand">Stand up (Esc)</button>
+  <button id="sound" aria-pressed="false">Sound off</button>
   <a class="link" href="../index.html">Classic view</a>
 </nav>
 <div id="nogl"><p>This browser cannot draw the 3D room.</p><a class="link" href="../index.html">Open the classic view</a></div>
